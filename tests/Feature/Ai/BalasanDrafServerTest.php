@@ -7,6 +7,7 @@ use App\Models\AiDraft;
 use App\Models\AiInteraction;
 use App\Models\BahanBaku;
 use App\Models\Pemasok;
+use App\Models\PembelianBahan;
 use App\Services\Ai\AiAgentService;
 use App\Services\Ai\AiInput;
 use App\Services\Ai\Llm\LlmClient;
@@ -16,6 +17,8 @@ use App\Services\Ai\Llm\ToolCall;
 use App\Services\Telegram\AiChatHandler;
 use App\Services\Telegram\Bot\BotAksiAiService;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Fakes\FakeVisionLlmClient;
 use Tests\Feature\Ai\Eksekusi\AiEksekusiTestCase;
 
@@ -71,10 +74,11 @@ class BalasanDrafServerTest extends AiEksekusiTestCase
         ]);
     }
 
-    private function kirimFoto(): void
+    private function kirimFoto(string $caption = ''): void
     {
         $this->forgetActor();
         $this->webhook($this->privateUpdate((int) $this->stafGudangA->telegram_id, [
+            'caption' => $caption,
             'photo' => [['file_id' => 'nota-fiktif', 'file_unique_id' => 'nota-unik-'.uniqid(), 'file_size' => 2000, 'width' => 1280, 'height' => 960]],
         ]))->assertOk();
         $this->forgetActor();
@@ -121,6 +125,120 @@ class BalasanDrafServerTest extends AiEksekusiTestCase
     }
 
     // ------------------------------------------------------------------ gejala staging (foto)
+
+    public static function keteranganNota(): array
+    {
+        return [[''], ['catat nota'], ['buat draf dari nota ini']];
+    }
+
+    private function hasilBacaNota(): array
+    {
+        return [
+            'jenis' => 'nota_pembelian', 'pemasok' => $this->pasar->nama, 'tanggal' => '2026-11-09',
+            'barang' => [['nama' => $this->ayam->nama, 'jumlah' => 10, 'satuan' => 'kg', 'harga_satuan' => 30000]],
+            'total' => 300000,
+        ];
+    }
+
+    #[DataProvider('keteranganNota')]
+    public function test_nota_lengkap_langsung_membuka_draf_pembelian(string $caption): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-27 14:12', 'Asia/Jakarta'));
+        $this->ayam->update(['nama' => 'Ayam']);
+        $this->pasar->update(['nama' => 'Pasar Segar']);
+        $llm = new FakeVisionLlmClient;
+        $llm->pushVision(LlmResponse::text(json_encode($this->hasilBacaNota())));
+        $this->app->instance(LlmClient::class, $llm);
+        $this->kirimFoto($caption);
+
+        $draf = AiDraft::withoutGlobalScopes()->sole();
+        $this->assertSame('buat_pembelian_bahan', $draf->tool);
+        $this->assertSame('2026-11-09', $draf->payload['tanggal_beli']);
+        $this->assertSame(0, PembelianBahan::withoutGlobalScopes()->count());
+        [$ringkasan, $konfirmasi] = $this->pesanKe();
+        $this->assertStringEndsWith("Draf pembelian: Ayam 10 kg x Rp30.000 = Rp300.000, pemasok Pasar Segar\n".AiAgentService::PESAN_DRAF_FOTO, (string) $ringkasan['text']);
+        $ubah = collect($this->tombolDari($konfirmasi))->firstWhere('text', BotAksiAiService::LABEL_UBAH.' di Mini App');
+        $this->assertStringContainsString('draft='.$draf->uuid, $ubah['web_app']['url']);
+        $this->assertCount(0, $llm->calls);
+    }
+
+    public function test_nota_terstruktur_tetap_terikat_peran_sppg_dan_maksud_caption(): void
+    {
+        $nota = $this->hasilBacaNota();
+        $luar = Pemasok::factory()->create(['sppg_id' => $this->sppgB, 'nama' => 'Pasar Luar Fiktif']);
+        foreach ([
+            [$this->relawanA, '', $nota],
+            [$this->stafGudangA, '', array_replace($nota, ['pemasok' => $luar->nama])],
+            [$this->stafGudangA, 'berapa harga per kg?', $nota],
+        ] as [$user, $caption, $dokumen]) {
+            $llm = new FakeVisionLlmClient;
+            $llm->pushVision(LlmResponse::text(json_encode($dokumen)))->push(LlmResponse::text('Baik.'));
+            $this->app->instance(LlmClient::class, $llm);
+            $this->forgetActor();
+            $this->webhook($this->privateUpdate((int) $user->telegram_id, [
+                'caption' => $caption,
+                'photo' => [['file_id' => 'nota-uji', 'file_unique_id' => uniqid('nota-'), 'file_size' => 2000, 'width' => 1280, 'height' => 960]],
+            ]))->assertOk();
+            $this->assertSame(0, AiDraft::withoutGlobalScopes()->count());
+            $this->assertCount(1, $llm->calls);
+        }
+    }
+
+    public function test_nota_total_tidak_cocok_menolak_tool_pembelian_dari_model_teks(): void
+    {
+        config(['ai.tool_selection.mode' => 'off']);
+        $nota = $this->hasilBacaNota();
+        $nota['total'] = 310000;
+        $llm = new FakeVisionLlmClient;
+        $llm->pushVision(LlmResponse::text(json_encode($nota)))
+            ->push($this->langkahPembelian())
+            ->push(LlmResponse::text('Mohon periksa total nota.'));
+        $this->app->instance(LlmClient::class, $llm);
+        $this->kirimFoto('catat nota');
+
+        $this->assertCount(2, $llm->calls);
+        $this->assertNotContains('buat_pembelian_bahan', $llm->offeredTools());
+        $this->assertContains('cari_pembelian_bahan', $llm->offeredTools());
+        $this->assertSame('invalid', AiInteraction::withoutGlobalScopes()->sole()->argumen['tools'][0]['status']);
+        $this->assertSame(0, AiDraft::withoutGlobalScopes()->count());
+        $this->assertSame(0, PembelianBahan::withoutGlobalScopes()->count());
+    }
+
+    public function test_klaim_data_nota_sudah_tercatat_ditolak_tanpa_draf(): void
+    {
+        $llm = $this->visionLlm();
+        $llm->push(LlmResponse::text('Data nota sudah tercatat.'))->push(LlmResponse::text('Data nota sudah tercatat.'));
+        $this->kirimFoto('catat nota');
+
+        $this->assertSame(0, AiDraft::withoutGlobalScopes()->count());
+        $this->assertStringContainsString(AiAgentService::PESAN_TANPA_DRAF, $this->teksTerlihat());
+        $this->assertStringNotContainsString('Data nota sudah tercatat.', $this->teksTerlihat());
+    }
+
+    public function test_jawaban_baca_tentang_pembelian_yang_sudah_tercatat_diteruskan(): void
+    {
+        config(['ai.tool_selection.mode' => 'off']);
+        PembelianBahan::factory()->create([
+            'sppg_id' => $this->sppgA, 'bahan_baku_id' => $this->ayam->id, 'pemasok_id' => $this->pasar->id,
+            'dicatat_oleh' => $this->stafGudangA->id, 'tanggal_beli' => '2026-11-09',
+            'jumlah' => 10, 'harga_satuan' => 30000, 'total' => 300000,
+        ]);
+        $jawaban = 'Transaksi pembelian Ayam Fiktif sudah tercatat pada 9 November 2026 dengan total Rp300.000.';
+        $llm = new FakeVisionLlmClient;
+        $llm->push(LlmResponse::toolCall('cari_pembelian_bahan', ['q' => 'Ayam Fiktif']))
+            ->push(LlmResponse::text($jawaban));
+        $this->app->instance(LlmClient::class, $llm);
+        $this->webhook($this->privateUpdate((int) $this->stafGudangA->telegram_id, [
+            'text' => 'Apa transaksi pembelian Ayam Fiktif yang sudah tercatat?',
+        ]))->assertOk();
+
+        $this->assertSame('ok', AiInteraction::withoutGlobalScopes()->sole()->argumen['tools'][0]['status']);
+        $hasilBaca = collect($llm->calls[1]['messages'])->firstWhere('role', 'tool');
+        $this->assertStringContainsString('Pasar Segar Fiktif', $hasilBaca['content']);
+        $this->assertStringContainsString($jawaban, $this->teksTerlihat());
+        $this->assertSame(0, AiDraft::withoutGlobalScopes()->count());
+        $this->assertSame(1, PembelianBahan::withoutGlobalScopes()->count());
+    }
 
     public function test_foto_model_menulis_tool_sebagai_teks_dua_kali_dibalas_jujur_tanpa_bocor_dengan_tombol_buka(): void
     {

@@ -103,6 +103,7 @@ final class PenyaringBalasan
             }
 
             if (preg_match('~\bdra(?:f|ft)\b.{0,80}?\b'.$kerja.'\b~iu', $kalimat) === 1
+                || preg_match('~\b(?:data\s+nota(?:\s+ini)?|nota\s+ini)\s+(?:sudah|telah)\s+(?:tercatat|dicatat|tersimpan|disimpan)\b~iu', $kalimat) === 1
                 || preg_match('~\b'.$kerja.'\b.{0,40}?\bdra(?:f|ft)\b~iu', $kalimat) === 1
                 || preg_match('~\b(?:sudah|telah)\s+saya\s+(?:catat|simpan|buat|buatkan|siapkan|susun)\b|\bberhasil\s+(?:di)?(?:simpan|catat|buat)\b~iu', $kalimat) === 1) {
                 return true;

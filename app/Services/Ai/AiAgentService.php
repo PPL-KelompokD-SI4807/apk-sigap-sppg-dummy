@@ -6,10 +6,12 @@ use App\Enums\HasilAi;
 use App\Enums\JenisInputAi;
 use App\Models\AiDraft;
 use App\Models\AiInteraction;
+use App\Models\PembelianBahan;
 use App\Models\User;
 use App\Services\Ai\Catalog\DraftToolResolver;
 use App\Services\Ai\Drafts\DraftLimitException;
 use App\Services\Ai\Drafts\GalatDraf;
+use App\Services\Ai\Foto\NotaPembelian;
 use App\Services\Ai\Llm\JalurSkema;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmException;
@@ -234,11 +236,15 @@ class AiAgentService
         $budget = (float) config('ai.agent.time_budget_seconds', 25);
         $deadline = $started + $budget;
         $nonce = $this->parser->nonce();
+        $bacaNota = $input->type === JenisInputAi::Foto
+            && $user->can('create', PembelianBahan::class)
+            && in_array(NotaPembelian::TOOL, (array) config('ai.foto.tool_tulis'), true)
+            && NotaPembelian::sesuaiKeterangan($text);
 
         // D6: klien dengan model vision terpisah -> tahap 1 baca gambar tanpa tool; hasilnya data. Proses ulang (retry
         // 429) memakai hasil baca percobaan sebelumnya: model vision tidak dipanggil dua kali.
         $imageText = $percobaan->teksVision ?? ($input->images !== [] && $this->llm instanceof SupportsVision
-            ? $this->readImages($this->llm, $input, $text, $deadline, $log, $interaction)
+            ? $this->readImages($this->llm, $input, $text, $deadline, $log, $interaction, $bacaNota)
             : null);
         $this->teksVision = $imageText;
         $foto = $input->type === JenisInputAi::Foto && ($input->images !== [] || $imageText !== null);
@@ -261,8 +267,15 @@ class AiAgentService
         }
 
         $gabungan = trim($text.' '.($imageText ?? ''));
+        $nota = $foto && $imageText !== null ? NotaPembelian::argumen($user, $imageText, $bacaNota) : null;
+        if ($nota === false) {
+            // Jalur cadangan dan pemulihan galat penyedia juga hanya boleh menjalankan tool yang ditawarkan.
+            $allowed = array_filter($allowed, fn (AiTool $tool) => $tool->module() !== 'pembelian-bahan' || ! $tool->isWrite());
+            $nota = null;
+        }
+
         $selection = $foto
-            ? $this->selector->selectFoto($allowed, $text, $gabungan)
+            ? $this->selector->selectFoto($allowed, $text, $nota === null ? $gabungan : 'pembelian bahan dari pemasok')
             : $this->selector->select($allowed, $gabungan, $input->type);
         $tools = $selection->tools;
         $schemas = $selection->schemas;
@@ -295,7 +308,10 @@ class AiAgentService
             $log['iterasi'] = $i + 1;
 
             try {
-                $response = $this->chat($model, $system, $messages, $schemas, $deadline, $log, $interaction, $sudahUlang, $tanpaUlang);
+                // Nota lengkap: gunakan rujukan yang sudah dicocokkan server. Tetap melalui runTool dan validasi draf.
+                $response = $i === 0 && $nota !== null && isset($tools[NotaPembelian::TOOL])
+                    ? LlmResponse::toolCall(NotaPembelian::TOOL, $nota)
+                    : $this->chat($model, $system, $messages, $schemas, $deadline, $log, $interaction, $sudahUlang, $tanpaUlang);
             } catch (LlmException $e) {
                 // tool_use_failed yang tetap gagal setelah SATU percobaan ulang (atau tanpa waktu untuk ulang): bagian
                 // yang sudah dipahami menjadi draf "perlu diperbaiki" (tanpa panggilan LLM lagi).
@@ -804,14 +820,14 @@ class AiAgentService
      *
      * @throws LlmException
      */
-    private function readImages(SupportsVision $vision, AiInput $input, string $caption, float $deadline, array &$log, AiInteraction $interaction): string
+    private function readImages(SupportsVision $vision, AiInput $input, string $caption, float $deadline, array &$log, AiInteraction $interaction, bool $bacaNota): string
     {
         if (! $vision->supportsVision()) {
             throw LlmException::visionUnsupported();
         }
 
         $model = (string) $vision->visionModelName();
-        $estimate = $this->estimasiGambar(count($input->images));
+        $estimate = $this->estimasiGambar(count($input->images), $bacaNota);
         $this->cekBatasGambar($model, $estimate);
         $this->budget->check($model, $estimate);
         // Mulai di sini gambar dikirim ke penyedia (juga bila panggilan gagal/timeout): privasi boleh dicatat.
@@ -819,7 +835,8 @@ class AiAgentService
 
         try {
             // Tanpa retry (opsi tanpa_ulang dipaksa klien): 429 langsung menjadi "Sedang ramai".
-            $response = $vision->readImages($input->images, $this->parser->visionInstruction(), ['deadline' => $deadline, 'tanpa_ulang' => true]);
+            $instruksi = $this->parser->visionInstruction().($bacaNota ? "\n".NotaPembelian::INSTRUKSI : '');
+            $response = $vision->readImages($input->images, $instruksi, ['deadline' => $deadline, 'tanpa_ulang' => true]);
         } catch (LlmException $e) {
             $this->catatGalatLlm($e, $interaction, $model, 'vision', $log, $estimate, 0, false);
             // Model tidak ada/dihentikan -> arahan Mini App; sibuk/kuota/konfigurasi/terlalu besar tetap; lain = tak terbaca.
@@ -851,9 +868,11 @@ class AiAgentService
     }
 
     /** Estimasi token satu permintaan vision: instruksi + gambar (TokenBudget::imageTokens per gambar). */
-    private function estimasiGambar(int $jumlah = 1): int
+    private function estimasiGambar(int $jumlah = 1, bool $bacaNota = false): int
     {
-        return TokenBudget::estimate($this->parser->visionInstruction()) + max(1, $jumlah) * TokenBudget::imageTokens();
+        $instruksi = $this->parser->visionInstruction().($bacaNota ? "\n".NotaPembelian::INSTRUKSI : '');
+
+        return TokenBudget::estimate($instruksi) + max(1, $jumlah) * TokenBudget::imageTokens();
     }
 
     /**
