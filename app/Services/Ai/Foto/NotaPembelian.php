@@ -24,8 +24,8 @@ final class NotaPembelian
         return $caption === '' || preg_match('/^(?:(?:tolong\s+)?(?:catat(?:kan)?|buat(?:kan)?(?:\s+dra(?:f|ft))?|siapkan\s+dra(?:f|ft))\s+)?(?:dari\s+)?(?:foto\s+)?(?:nota|pembelian(?:\s+bahan)?)(?:\s+ini)?[.!]?$/iu', $caption) === 1;
     }
 
-    /** @return array<string, mixed>|null */
-    public static function argumen(User $user, string $hasilBaca): ?array
+    /** @return array<string, mixed>|false|null Argumen draf, false jika total berbeda, atau null untuk hasil lain. */
+    public static function argumen(User $user, string $hasilBaca, bool $bolehSiapkanDraf): array|false|null
     {
         $nota = json_decode($hasilBaca, true, 8);
         if (! is_array($nota) || ($nota['jenis'] ?? null) !== 'nota_pembelian') {
@@ -49,6 +49,10 @@ final class NotaPembelian
         $barang = $nota['barang'][0];
         $total = PembelianBahanService::hitungTotal((string) $barang['jumlah'], (string) $barang['harga_satuan']);
         if (bccomp($total, (string) $nota['total'], 2) !== 0) {
+            return false;
+        }
+
+        if (! $bolehSiapkanDraf) {
             return null;
         }
 

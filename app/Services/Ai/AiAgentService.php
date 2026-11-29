@@ -267,7 +267,13 @@ class AiAgentService
         }
 
         $gabungan = trim($text.' '.($imageText ?? ''));
-        $nota = $bacaNota && $imageText !== null ? NotaPembelian::argumen($user, $imageText) : null;
+        $nota = $foto && $imageText !== null ? NotaPembelian::argumen($user, $imageText, $bacaNota) : null;
+        if ($nota === false) {
+            // Jalur cadangan dan pemulihan galat penyedia juga hanya boleh menjalankan tool yang ditawarkan.
+            $allowed = array_filter($allowed, fn (AiTool $tool) => $tool->module() !== 'pembelian-bahan' || ! $tool->isWrite());
+            $nota = null;
+        }
+
         $selection = $foto
             ? $this->selector->selectFoto($allowed, $text, $nota === null ? $gabungan : 'pembelian bahan dari pemasok')
             : $this->selector->select($allowed, $gabungan, $input->type);
