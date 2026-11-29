@@ -369,7 +369,7 @@ class AiAgentService
                     if ($call->name === 'cari_bahan_baku' && ! isset($call->arguments['id'])) {
                         $hasilBahan ??= [];
                         foreach ($result->data['hasil'] as $baris) {
-                            $hasilBahan[$baris['id']] = $baris['nama'];
+                            $hasilBahan[$baris['id']] = $baris;
                         }
                         $adaBahanLain = $adaBahanLain || $result->data['ada_lagi'];
                     } else {
@@ -414,7 +414,7 @@ class AiAgentService
         $statuses = array_column($log['tools'], 'status');
         $deniedOnly = $statuses !== [] && array_diff($statuses, [ToolResult::DITOLAK, ToolResult::INVALID]) === [];
 
-        if ($final === null && ($hasilBahan === null || $drafts !== [])) {
+        if ($final === null && ($foto || $hasilBahan === null || $drafts !== [])) {
             // Loop terpotong (iterasi/waktu habis): jangan teruskan; draf yang sudah ada tetap ditawarkan.
             return $this->finish($interaction, $started, $log, HasilAi::Fallback, 'loop_terpotong', new AiReply(
                 $drafts === []
@@ -466,7 +466,7 @@ class AiAgentService
 
         if ($hasilBahan !== null && ($daftar = $this->daftarBahanBaku($hasilBahan, $reply, $adaBahanLain)) !== null) {
             $log['balasan'] = 'server';
-            $reply = $this->cleanOutput($adaHasilLain && $reply !== '' ? $reply."\n\n".$daftar : $daftar);
+            $reply = $this->cleanOutput($adaHasilLain && $reply !== '' ? $daftar."\n\n".$reply : $daftar);
         }
 
         return $this->finish($interaction, $started, $log, $deniedOnly ? HasilAi::Ditolak : HasilAi::Sukses, null, new AiReply(
@@ -475,17 +475,21 @@ class AiAgentService
         ));
     }
 
-    /** @param array<int, string> $hasil Nama dari hasil tool baca yang sudah dibatasi Policy dan SPPG. */
+    /** @param array<int, array<string, mixed>> $hasil Baris dari tool baca yang sudah dibatasi Policy dan SPPG. */
     private function daftarBahanBaku(array $hasil, string $reply, bool $adaLagi): ?string
     {
         if ($hasil === []) {
             return 'Tidak ada bahan baku yang cocok dengan pencarian.';
         }
 
+        if (! $adaLagi && count($hasil) === 1 && $this->jawabanStokSesuai(reset($hasil), $reply)) {
+            return null;
+        }
+
         $baris = [];
         $namaAman = [];
-        foreach ($hasil as $nama) {
-            [$bersih] = PenyaringBalasan::saring($nama);
+        foreach ($hasil as $bahan) {
+            [$bersih] = PenyaringBalasan::saring($bahan['nama']);
             $nama = $bersih === null ? '' : WriteDraftTool::satuBaris(self::tanpaMarkdown($bersih));
             if ($nama === '' || PenyaringBalasan::adaJejakInternal($nama)) {
                 $baris[] = '- [Nama tidak dapat ditampilkan]';
@@ -515,6 +519,21 @@ class AiAgentService
         }
 
         return "Bahan baku yang ditemukan:\n".implode("\n", $baris);
+    }
+
+    /** @param array<string, mixed> $bahan */
+    private function jawabanStokSesuai(array $bahan, string $reply): bool
+    {
+        $satuan = trim((string) $bahan['satuan']);
+        if ($satuan === '' || ! is_numeric($bahan['stok'])) {
+            return false;
+        }
+
+        $pola = '~\bstok(?:nya)?[\s:]*(?:(?:saat ini|tersisa|tinggal|ada|adalah|sebesar)\s+)*'
+            .'([0-9]+(?:[.,][0-9]{1,3})?)\s*'.preg_quote($satuan, '~').'(?![\p{L}\p{N}])~iu';
+
+        return preg_match($pola, $reply, $cocok) === 1
+            && (float) str_replace(',', '.', $cocok[1]) === (float) $bahan['stok'];
     }
 
     /**

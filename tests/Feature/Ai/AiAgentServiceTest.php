@@ -113,6 +113,38 @@ class AiAgentServiceTest extends MasterApiTestCase
         $this->assertSame($jawaban, $reply->text);
     }
 
+    public function test_jawaban_stok_lengkap_tanpa_nama_bahan_dipertahankan(): void
+    {
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => 12, 'satuan' => 'kg',
+        ]);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text('Stoknya tersisa 12 kg'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa stok beras?'));
+
+        $this->assertSame('Stoknya tersisa 12 kg', $reply->text);
+    }
+
+    public function test_daftar_bahan_baku_tetap_tampil_pada_balasan_gabungan_yang_dipotong(): void
+    {
+        config(['ai.agent.max_output_chars' => 120, 'ai.tool_selection.mode' => 'off']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah']);
+        $this->titik($this->sppgA, 'SDN Fiktif');
+        $this->llm->push(LlmResponse::toolCalls([
+            new ToolCall('bahan', 'cari_bahan_baku', ['q' => 'Beras']),
+            new ToolCall('titik', 'cari_titik_layanan', ['q' => 'SDN']),
+        ]))->push(LlmResponse::text('Titik layanan: SDN Fiktif. '.str_repeat('Informasi tambahan. ', 20)));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras dan titik layanan SDN'));
+
+        $this->assertStringStartsWith("Bahan baku yang ditemukan:\n- Beras Fiktif Merah\n- Beras Fiktif Putih", $reply->text);
+        $this->assertStringContainsString('Titik layanan: SDN Fiktif.', $reply->text);
+        $this->assertStringEndsWith('…', $reply->text);
+        $this->assertLessThanOrEqual(120, mb_strlen($reply->text));
+    }
+
     public function test_hasil_bahan_baku_kosong_diberi_pesan_yang_jelas(): void
     {
         BahanBaku::factory()->create(['sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif di SPPG B']);

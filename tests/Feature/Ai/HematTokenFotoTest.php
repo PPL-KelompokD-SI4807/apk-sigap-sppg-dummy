@@ -654,13 +654,14 @@ class HematTokenFotoTest extends MasterApiTestCase
 
     public function test_jalur_teks_menu_stok_keluhan_tidak_terkena_aturan_foto(): void
     {
+        $jawabanStok = 'Stoknya tersisa '.(float) $this->beras->stok.' '.$this->beras->satuan;
         foreach ([
-            [$this->ahliGiziA, 'cari menu nasi ayam', 'cari_menu', ['q' => 'nasi']],
-            [$this->stafGudangA, 'cek stok beras', 'cari_bahan_baku', ['q' => 'Beras']],
-            [$this->kepalaA, 'tampilkan keluhan hari ini', 'cari_keluhan', []],
-        ] as [$user, $pesan, $tool, $argumen]) {
+            [$this->ahliGiziA, 'cari menu nasi ayam', 'cari_menu', ['q' => 'nasi'], 'Jawaban akhir dari model.'],
+            [$this->stafGudangA, 'cek stok beras', 'cari_bahan_baku', ['q' => 'Beras'], $jawabanStok],
+            [$this->kepalaA, 'tampilkan keluhan hari ini', 'cari_keluhan', [], 'Jawaban akhir dari model.'],
+        ] as [$user, $pesan, $tool, $argumen, $jawaban]) {
             $llm = new FakeVisionLlmClient;
-            $llm->push(LlmResponse::toolCall($tool, $argumen))->push(LlmResponse::text('Jawaban akhir dari model.'));
+            $llm->push(LlmResponse::toolCall($tool, $argumen))->push(LlmResponse::text($jawaban));
             $this->app->instance(LlmClient::class, $llm);
             $this->forgetActor();
 
@@ -668,7 +669,7 @@ class HematTokenFotoTest extends MasterApiTestCase
 
             $this->assertContains($tool, $llm->offeredTools(0), $pesan);
             $this->assertCount(2, $llm->calls, $pesan.': iterasi ringkasan tetap ada untuk teks.');
-            $this->assertSame('Jawaban akhir dari model.', $reply->text, $pesan);
+            $this->assertSame($jawaban, $reply->text, $pesan);
             $this->assertStringContainsString('Modul lain', (string) $llm->calls[0]['options']['system'], $pesan);
         }
     }
