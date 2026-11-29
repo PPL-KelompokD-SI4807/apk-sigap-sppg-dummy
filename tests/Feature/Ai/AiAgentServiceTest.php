@@ -22,6 +22,7 @@ use App\Services\Ai\Llm\ToolCall;
 use App\Services\Ai\Tools\ReadTool;
 use App\Services\Ai\Tools\ToolRegistry;
 use Illuminate\Support\Facades\Auth;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Master\MasterApiTestCase;
 
 /**
@@ -113,17 +114,54 @@ class AiAgentServiceTest extends MasterApiTestCase
         $this->assertSame($jawaban, $reply->text);
     }
 
-    public function test_jawaban_stok_lengkap_tanpa_nama_bahan_dipertahankan(): void
+    public static function jawabanStokLengkap(): array
+    {
+        return [
+            [12, 'Stoknya tersisa 12 kg'],
+            [33428, "Stoknya tersisa 33\u{202F}428 kg"],
+        ];
+    }
+
+    #[DataProvider('jawabanStokLengkap')]
+    public function test_jawaban_stok_lengkap_tanpa_nama_bahan_dipertahankan(int $stok, string $jawaban): void
     {
         BahanBaku::factory()->create([
-            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => 12, 'satuan' => 'kg',
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => $stok, 'satuan' => 'kg',
         ]);
         $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
-            ->push(LlmResponse::text('Stoknya tersisa 12 kg'));
+            ->push(LlmResponse::text($jawaban));
 
         $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa stok beras?'));
 
-        $this->assertSame('Stoknya tersisa 12 kg', $reply->text);
+        $this->assertSame($jawaban, $reply->text);
+    }
+
+    public static function jawabanTotalStok(): array
+    {
+        return [
+            ['Totalnya 20 kg.', 'Totalnya 20 kg.'],
+            ['Berikut total stoknya:', 'Total stok: 20 kg.'],
+        ];
+    }
+
+    #[DataProvider('jawabanTotalStok')]
+    public function test_total_stok_dua_bahan_tetap_memuat_jumlah_dan_satuan(string $jawaban, string $diharapkan): void
+    {
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih', 'stok' => 8, 'satuan' => 'kg',
+        ]);
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah', 'stok' => 12, 'satuan' => 'kg',
+        ]);
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif SPPG B', 'stok' => 99, 'satuan' => 'kg',
+        ]);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text($jawaban));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa total stok beras?'));
+
+        $this->assertSame($diharapkan, $reply->text);
     }
 
     public function test_daftar_bahan_baku_tetap_tampil_pada_balasan_gabungan_yang_dipotong(): void
