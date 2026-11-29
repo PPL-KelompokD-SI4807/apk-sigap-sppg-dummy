@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Enums\StatusAiDraft;
 use App\Models\AiDraft;
 use App\Models\AiInteraction;
+use App\Models\BahanBaku;
 use App\Models\TitikLayanan;
 use App\Models\User;
 use App\Services\Ai\AiAgentService;
@@ -84,6 +85,43 @@ class AiAgentServiceTest extends MasterApiTestCase
         $this->assertSame('cari_titik_layanan', $log->tool_name);
         $this->assertSame($this->sppgA, $log->sppg_id);
         $this->assertFalse(Auth::hasUser(), 'Identitas pengguna tidak boleh tertinggal setelah agen selesai.');
+    }
+
+    public function test_pembuka_saja_diganti_daftar_bahan_baku_dalam_sppg(): void
+    {
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif di SPPG B']);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text('Berikut daftar bahan baku yang ditemukan:'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras'));
+
+        $this->assertSame("Bahan baku yang ditemukan:\n- Beras Fiktif Merah\n- Beras Fiktif Putih", $reply->text);
+    }
+
+    public function test_balasan_model_dengan_daftar_bahan_baku_lengkap_dipertahankan(): void
+    {
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah']);
+        $jawaban = "Ada dua jenis beras:\n1. Beras Fiktif Putih\n2. Beras Fiktif Merah";
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text($jawaban));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras'));
+
+        $this->assertSame($jawaban, $reply->text);
+    }
+
+    public function test_hasil_bahan_baku_kosong_diberi_pesan_yang_jelas(): void
+    {
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif di SPPG B']);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text('Berikut hasil pencariannya:'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras'));
+
+        $this->assertSame('Tidak ada bahan baku yang cocok dengan pencarian.', $reply->text);
     }
 
     // ------------------------------------------------------------------ tool tulis = draf

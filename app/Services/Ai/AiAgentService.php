@@ -295,6 +295,9 @@ class AiAgentService
         $maxHasil = (int) ($foto ? config('ai.foto.max_tool_result_chars', 1500) : config('ai.agent.max_tool_result_chars', 6000));
         $drafts = [];
         $final = null;
+        $hasilBahan = null;
+        $adaBahanLain = false;
+        $adaHasilLain = false;
         $model = $this->llm->modelName();
 
         $sudahUlang = false;
@@ -362,6 +365,18 @@ class AiAgentService
                     $drafts[] = $result->draft;
                 }
 
+                if ($result->status === ToolResult::OK) {
+                    if ($call->name === 'cari_bahan_baku' && ! isset($call->arguments['id'])) {
+                        $hasilBahan ??= [];
+                        foreach ($result->data['hasil'] as $baris) {
+                            $hasilBahan[$baris['id']] = $baris['nama'];
+                        }
+                        $adaBahanLain = $adaBahanLain || $result->data['ada_lagi'];
+                    } else {
+                        $adaHasilLain = true;
+                    }
+                }
+
                 // Masukan salah: BERHENTI di sini (tanpa panggilan LLM lagi, tanpa pertanyaan balik). Balasan disusun
                 // server; draf dibuka di Mini App untuk diperbaiki. Sisa tool call pada langkah ini tidak dijalankan.
                 if ($result->perluDiperbaiki()) {
@@ -399,7 +414,7 @@ class AiAgentService
         $statuses = array_column($log['tools'], 'status');
         $deniedOnly = $statuses !== [] && array_diff($statuses, [ToolResult::DITOLAK, ToolResult::INVALID]) === [];
 
-        if ($final === null) {
+        if ($final === null && ($hasilBahan === null || $drafts !== [])) {
             // Loop terpotong (iterasi/waktu habis): jangan teruskan; draf yang sudah ada tetap ditawarkan.
             return $this->finish($interaction, $started, $log, HasilAi::Fallback, 'loop_terpotong', new AiReply(
                 $drafts === []
@@ -425,7 +440,7 @@ class AiAgentService
 
         // Tanpa draf: jawaban model disaring (tag hasil_tool, JSON hasil tool). Sisa jejak internal (fail-safe) atau klaim
         // "draf disiapkan/data tersimpan" padahal tidak ada AiDraft baru -> pesan server yang jujur + tombol Mini App.
-        [$bersih, $dibuang] = PenyaringBalasan::saring($final);
+        [$bersih, $dibuang] = PenyaringBalasan::saring($final ?? '');
 
         if ($dibuang > 0) {
             $log['balasan_disaring'] = $dibuang;
@@ -449,10 +464,57 @@ class AiAgentService
             ));
         }
 
+        if ($hasilBahan !== null && ($daftar = $this->daftarBahanBaku($hasilBahan, $reply, $adaBahanLain)) !== null) {
+            $log['balasan'] = 'server';
+            $reply = $this->cleanOutput($adaHasilLain && $reply !== '' ? $reply."\n\n".$daftar : $daftar);
+        }
+
         return $this->finish($interaction, $started, $log, $deniedOnly ? HasilAi::Ditolak : HasilAi::Sukses, null, new AiReply(
             $reply === '' ? 'Baik.' : $reply,
             interactionId: $interaction->id,
         ));
+    }
+
+    /** @param array<int, string> $hasil Nama dari hasil tool baca yang sudah dibatasi Policy dan SPPG. */
+    private function daftarBahanBaku(array $hasil, string $reply, bool $adaLagi): ?string
+    {
+        if ($hasil === []) {
+            return 'Tidak ada bahan baku yang cocok dengan pencarian.';
+        }
+
+        $baris = [];
+        $namaAman = [];
+        foreach ($hasil as $nama) {
+            [$bersih] = PenyaringBalasan::saring($nama);
+            $nama = $bersih === null ? '' : WriteDraftTool::satuBaris(self::tanpaMarkdown($bersih));
+            if ($nama === '' || PenyaringBalasan::adaJejakInternal($nama)) {
+                $baris[] = '- [Nama tidak dapat ditampilkan]';
+
+                continue;
+            }
+
+            $baris[] = '- '.$nama;
+            $namaAman[] = $nama;
+        }
+
+        // Cocokkan nama terpanjang lebih dulu agar "Beras Merah" tidak dihitung juga sebagai "Beras".
+        usort($namaAman, fn (string $a, string $b) => strlen($b) <=> strlen($a));
+        $jumlahCocok = 0;
+        foreach ($namaAman as $nama) {
+            $pola = '~(?<![\p{L}\p{N}])'.preg_quote($nama, '~').'(?![\p{L}\p{N}])~iu';
+            $reply = (string) preg_replace($pola, "\n", $reply, 1, $cocok);
+            $jumlahCocok += $cocok;
+        }
+
+        if ($jumlahCocok === count($hasil)) {
+            return null;
+        }
+
+        if ($adaLagi) {
+            $baris[] = 'Masih ada hasil lain. Persempit pencarian untuk melihatnya.';
+        }
+
+        return "Bahan baku yang ditemukan:\n".implode("\n", $baris);
     }
 
     /**
