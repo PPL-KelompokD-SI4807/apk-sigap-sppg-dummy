@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Enums\StatusAiDraft;
 use App\Models\AiDraft;
 use App\Models\AiInteraction;
+use App\Models\BahanBaku;
 use App\Models\TitikLayanan;
 use App\Models\User;
 use App\Services\Ai\AiAgentService;
@@ -21,6 +22,7 @@ use App\Services\Ai\Llm\ToolCall;
 use App\Services\Ai\Tools\ReadTool;
 use App\Services\Ai\Tools\ToolRegistry;
 use Illuminate\Support\Facades\Auth;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Master\MasterApiTestCase;
 
 /**
@@ -84,6 +86,159 @@ class AiAgentServiceTest extends MasterApiTestCase
         $this->assertSame('cari_titik_layanan', $log->tool_name);
         $this->assertSame($this->sppgA, $log->sppg_id);
         $this->assertFalse(Auth::hasUser(), 'Identitas pengguna tidak boleh tertinggal setelah agen selesai.');
+    }
+
+    public function test_pembuka_saja_diganti_daftar_bahan_baku_dalam_sppg(): void
+    {
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif di SPPG B']);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text('Berikut daftar bahan baku yang ditemukan:'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras'));
+
+        $this->assertSame("Bahan baku yang ditemukan:\n- Beras Fiktif Merah\n- Beras Fiktif Putih", $reply->text);
+    }
+
+    public function test_balasan_model_dengan_daftar_bahan_baku_lengkap_dipertahankan(): void
+    {
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah']);
+        $jawaban = "Ada dua jenis beras:\n1. Beras Fiktif Putih\n2. Beras Fiktif Merah";
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text($jawaban));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras'));
+
+        $this->assertSame($jawaban, $reply->text);
+    }
+
+    public static function jawabanStokLengkap(): array
+    {
+        return [
+            [12, 'Stoknya tersisa 12 kg'],
+            [33428, "Stoknya tersisa 33\u{202F}428 kg"],
+        ];
+    }
+
+    #[DataProvider('jawabanStokLengkap')]
+    public function test_jawaban_stok_lengkap_tanpa_nama_bahan_dipertahankan(int $stok, string $jawaban): void
+    {
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => $stok, 'satuan' => 'kg',
+        ]);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text($jawaban));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa stok beras?'));
+
+        $this->assertSame($jawaban, $reply->text);
+    }
+
+    public static function jawabanTotalStok(): array
+    {
+        return [
+            ['Totalnya 20 kg.', 'Totalnya 20 kg.'],
+            ['Berikut total stoknya:', 'Total stok: 20 kg.'],
+            ['Berikut total stoknya:', 'Total stok: 20 kg, 5 liter.', true],
+        ];
+    }
+
+    #[DataProvider('jawabanTotalStok')]
+    public function test_total_stok_dikelompokkan_menurut_satuan(string $jawaban, string $diharapkan, bool $tambahLiter = false): void
+    {
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih', 'stok' => 8, 'satuan' => 'Kg',
+        ]);
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah', 'stok' => 12, 'satuan' => 'kg',
+        ]);
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif SPPG B', 'stok' => 99, 'satuan' => 'kg',
+        ]);
+        if ($tambahLiter) {
+            BahanBaku::factory()->create([
+                'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Liter', 'stok' => 5, 'satuan' => 'liter',
+            ]);
+        }
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text($jawaban));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa total stok beras?'));
+
+        $this->assertSame($diharapkan, $reply->text);
+    }
+
+    public static function pertanyaanStokMinimum(): array
+    {
+        $minimum = "Stok minimum bahan baku:\n- Beras Fiktif: 40 kg";
+
+        return [
+            'pencarian nama' => [false, 'Berapa stok minimum beras?', $minimum],
+            'detail berdasarkan ID' => [true, 'Berapa stok minimum beras?', $minimum],
+            'aktual dan minimum berdasarkan ID' => [
+                true, 'Berapa stok aktual dan minimum beras?', "Stok aktual bahan baku:\n- Beras Fiktif: 12 kg\n\n".$minimum,
+            ],
+        ];
+    }
+
+    #[DataProvider('pertanyaanStokMinimum')]
+    public function test_pertanyaan_stok_minimum_menggunakan_nilai_minimum_dari_tool(bool $pakaiId, string $pertanyaan, string $diharapkan): void
+    {
+        $bahan = BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => 12, 'stok_minimum' => 40, 'satuan' => 'kg',
+        ]);
+        $argumen = $pakaiId ? ['id' => $bahan->id] : ['q' => 'Beras'];
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', $argumen))
+            ->push(LlmResponse::text('Stoknya tersisa 12 kg.'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text($pertanyaan));
+
+        $this->assertSame($diharapkan, $reply->text);
+    }
+
+    public function test_stok_minimum_berdasarkan_id_tetap_terbatas_pada_sppg(): void
+    {
+        $bahan = BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif', 'stok' => 12, 'stok_minimum' => 40, 'satuan' => 'kg',
+        ]);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['id' => $bahan->id]))
+            ->push(LlmResponse::text('Berikut stok minimumnya.'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa stok minimum beras?'));
+
+        $this->assertSame('Tidak ada bahan baku yang cocok untuk diperiksa stok minimumnya.', $reply->text);
+    }
+
+    public function test_daftar_bahan_baku_tetap_tampil_pada_balasan_gabungan_yang_dipotong(): void
+    {
+        config(['ai.agent.max_output_chars' => 120, 'ai.tool_selection.mode' => 'off']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih']);
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah']);
+        $this->titik($this->sppgA, 'SDN Fiktif');
+        $this->llm->push(LlmResponse::toolCalls([
+            new ToolCall('bahan', 'cari_bahan_baku', ['q' => 'Beras']),
+            new ToolCall('titik', 'cari_titik_layanan', ['q' => 'SDN']),
+        ]))->push(LlmResponse::text('Titik layanan: SDN Fiktif. '.str_repeat('Informasi tambahan. ', 20)));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras dan titik layanan SDN'));
+
+        $this->assertStringStartsWith("Bahan baku yang ditemukan:\n- Beras Fiktif Merah\n- Beras Fiktif Putih", $reply->text);
+        $this->assertStringContainsString('Titik layanan: SDN Fiktif.', $reply->text);
+        $this->assertStringEndsWith('…', $reply->text);
+        $this->assertLessThanOrEqual(120, mb_strlen($reply->text));
+    }
+
+    public function test_hasil_bahan_baku_kosong_diberi_pesan_yang_jelas(): void
+    {
+        BahanBaku::factory()->create(['sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif di SPPG B']);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text('Berikut hasil pencariannya:'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Cari bahan baku beras'));
+
+        $this->assertSame('Tidak ada bahan baku yang cocok dengan pencarian.', $reply->text);
     }
 
     // ------------------------------------------------------------------ tool tulis = draf

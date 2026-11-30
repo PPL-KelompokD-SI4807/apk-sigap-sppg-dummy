@@ -236,6 +236,7 @@ class AiAgentService
         $budget = (float) config('ai.agent.time_budget_seconds', 25);
         $deadline = $started + $budget;
         $nonce = $this->parser->nonce();
+        $tanyaStok = preg_match('~\bstok(?:nya)?\b~iu', $text) === 1;
         $bacaNota = $input->type === JenisInputAi::Foto
             && $user->can('create', PembelianBahan::class)
             && in_array(NotaPembelian::TOOL, (array) config('ai.foto.tool_tulis'), true)
@@ -295,6 +296,9 @@ class AiAgentService
         $maxHasil = (int) ($foto ? config('ai.foto.max_tool_result_chars', 1500) : config('ai.agent.max_tool_result_chars', 6000));
         $drafts = [];
         $final = null;
+        $hasilBahan = null;
+        $adaBahanLain = false;
+        $adaHasilLain = false;
         $model = $this->llm->modelName();
 
         $sudahUlang = false;
@@ -362,6 +366,18 @@ class AiAgentService
                     $drafts[] = $result->draft;
                 }
 
+                if ($result->status === ToolResult::OK) {
+                    if ($call->name === 'cari_bahan_baku' && ($tanyaStok || ! isset($call->arguments['id']))) {
+                        $hasilBahan ??= [];
+                        foreach ($result->data['hasil'] as $baris) {
+                            $hasilBahan[$baris['id']] = $baris;
+                        }
+                        $adaBahanLain = $adaBahanLain || $result->data['ada_lagi'];
+                    } else {
+                        $adaHasilLain = true;
+                    }
+                }
+
                 // Masukan salah: BERHENTI di sini (tanpa panggilan LLM lagi, tanpa pertanyaan balik). Balasan disusun
                 // server; draf dibuka di Mini App untuk diperbaiki. Sisa tool call pada langkah ini tidak dijalankan.
                 if ($result->perluDiperbaiki()) {
@@ -399,7 +415,7 @@ class AiAgentService
         $statuses = array_column($log['tools'], 'status');
         $deniedOnly = $statuses !== [] && array_diff($statuses, [ToolResult::DITOLAK, ToolResult::INVALID]) === [];
 
-        if ($final === null) {
+        if ($final === null && ($foto || $hasilBahan === null || $drafts !== [])) {
             // Loop terpotong (iterasi/waktu habis): jangan teruskan; draf yang sudah ada tetap ditawarkan.
             return $this->finish($interaction, $started, $log, HasilAi::Fallback, 'loop_terpotong', new AiReply(
                 $drafts === []
@@ -425,7 +441,7 @@ class AiAgentService
 
         // Tanpa draf: jawaban model disaring (tag hasil_tool, JSON hasil tool). Sisa jejak internal (fail-safe) atau klaim
         // "draf disiapkan/data tersimpan" padahal tidak ada AiDraft baru -> pesan server yang jujur + tombol Mini App.
-        [$bersih, $dibuang] = PenyaringBalasan::saring($final);
+        [$bersih, $dibuang] = PenyaringBalasan::saring($final ?? '');
 
         if ($dibuang > 0) {
             $log['balasan_disaring'] = $dibuang;
@@ -449,10 +465,144 @@ class AiAgentService
             ));
         }
 
+        $totalStok = $tanyaStok && preg_match('~\b(?:total|gabungan|keseluruhan)\b~iu', $text) === 1;
+        $stokMinimum = $tanyaStok && preg_match('~\b(?:minimum|minimal)\b~iu', $text) === 1;
+        $stokAktual = $tanyaStok && preg_match('~\b(?:aktual|saat ini|sekarang|tersisa|stok(?:nya)?\s+(?:dan|serta)\s+(?:stok\s+)?(?:minimum|minimal))\b~iu', $text) === 1;
+        $ringkasanBahan = match (true) {
+            $hasilBahan === null => null,
+            $stokMinimum && $stokAktual && $hasilBahan !== [] => $this->ringkasanStokBahan($hasilBahan, $reply, $adaBahanLain, $totalStok, 'stok aktual')."\n\n"
+                .$this->ringkasanStokBahan($hasilBahan, $reply, $adaBahanLain, $totalStok, 'stok minimum'),
+            $tanyaStok => $this->ringkasanStokBahan($hasilBahan, $reply, $adaBahanLain, $totalStok, $stokMinimum ? 'stok minimum' : 'stok'),
+            preg_match('~\b(?:daftar|cari(?:kan)?|tampilkan|sebutkan|apa\s+saja)\b~iu', $text) === 1 => $this->daftarBahanBaku($hasilBahan, $reply, $adaBahanLain),
+            default => null,
+        };
+        if ($ringkasanBahan !== null) {
+            $log['balasan'] = 'server';
+            $reply = $this->cleanOutput($adaHasilLain && $reply !== '' ? $ringkasanBahan."\n\n".$reply : $ringkasanBahan);
+        }
+
         return $this->finish($interaction, $started, $log, $deniedOnly ? HasilAi::Ditolak : HasilAi::Sukses, null, new AiReply(
             $reply === '' ? 'Baik.' : $reply,
             interactionId: $interaction->id,
         ));
+    }
+
+    /** @param array<int, array<string, mixed>> $hasil Baris dari tool baca yang sudah dibatasi Policy dan SPPG. */
+    private function daftarBahanBaku(array $hasil, string $reply, bool $adaLagi): ?string
+    {
+        if ($hasil === []) {
+            return 'Tidak ada bahan baku yang cocok dengan pencarian.';
+        }
+
+        $baris = [];
+        $namaAman = [];
+        foreach ($hasil as $bahan) {
+            $nama = $this->teksBahanAman($bahan['nama']);
+            if ($nama === '') {
+                $baris[] = '- [Nama tidak dapat ditampilkan]';
+
+                continue;
+            }
+
+            $baris[] = '- '.$nama;
+            $namaAman[] = $nama;
+        }
+
+        // Cocokkan nama terpanjang lebih dulu agar "Beras Merah" tidak dihitung juga sebagai "Beras".
+        usort($namaAman, fn (string $a, string $b) => strlen($b) <=> strlen($a));
+        $jumlahCocok = 0;
+        foreach ($namaAman as $nama) {
+            $pola = '~(?<![\p{L}\p{N}])'.preg_quote($nama, '~').'(?![\p{L}\p{N}])~iu';
+            $reply = (string) preg_replace($pola, "\n", $reply, 1, $cocok);
+            $jumlahCocok += $cocok;
+        }
+
+        if ($jumlahCocok === count($hasil)) {
+            return null;
+        }
+
+        if ($adaLagi) {
+            $baris[] = 'Masih ada hasil lain. Persempit pencarian untuk melihatnya.';
+        }
+
+        return "Bahan baku yang ditemukan:\n".implode("\n", $baris);
+    }
+
+    /** @param array<int, array<string, mixed>> $hasil */
+    private function ringkasanStokBahan(array $hasil, string $reply, bool $adaLagi, bool $total, string $label): ?string
+    {
+        if ($hasil === []) {
+            return 'Tidak ada bahan baku yang cocok untuk diperiksa '.$label.'nya.';
+        }
+
+        $perSatuan = [];
+        $baris = [];
+        foreach ($hasil as $bahan) {
+            $satuan = $this->teksBahanAman($bahan['satuan'] ?? '');
+            $stok = (string) ($bahan[$label === 'stok minimum' ? 'stok_minimum' : 'stok'] ?? '');
+            if ($satuan === '' || preg_match('~^\d+(?:\.\d{1,3})?$~D', $stok) !== 1) {
+                continue;
+            }
+
+            $kunciSatuan = mb_strtolower($satuan);
+            $perSatuan[$kunciSatuan] = bcadd($perSatuan[$kunciSatuan] ?? '0', $stok, 3);
+            $nama = $this->teksBahanAman($bahan['nama']) ?: '[Nama tidak dapat ditampilkan]';
+            $baris[] = '- '.$nama.': '.$this->jumlahStok($stok, $satuan);
+        }
+
+        if ($baris === []) {
+            return 'Jumlah dan satuan '.$label.' belum tersedia untuk hasil pencarian ini.';
+        }
+
+        $sebagian = $adaLagi || count($baris) !== count($hasil);
+        if ($label === 'stok' && ($total || count($hasil) === 1) && count($perSatuan) === 1 && ! $sebagian
+            && $this->jawabanStokSesuai(reset($perSatuan), (string) array_key_first($perSatuan), $reply)) {
+            return null;
+        }
+
+        if ($total) {
+            ksort($perSatuan, SORT_STRING);
+            $jumlah = [];
+            foreach ($perSatuan as $satuan => $stok) {
+                $jumlah[] = $this->jumlahStok($stok, (string) $satuan);
+            }
+
+            return 'Total '.$label.($sebagian ? ' dari data yang tersedia: ' : ': ').implode(', ', $jumlah).'.';
+        }
+
+        return ucfirst($label).($sebagian ? " dari data yang tersedia:\n" : " bahan baku:\n").implode("\n", $baris);
+    }
+
+    private function jawabanStokSesuai(string $stok, string $satuan, string $reply): bool
+    {
+        $pola = '~\b(?:stok(?:nya)?|total(?:nya)?)[\s:]*(?:(?:stok|saat ini|tersisa|tinggal|ada|adalah|sebesar)\s+)*'
+            .'([0-9]{1,3}(?:[ \x{00A0}\x{202F}][0-9]{3})+|[0-9]+)([.,][0-9]{1,3})?\s*'.preg_quote($satuan, '~').'(?![\p{L}\p{N}])~iu';
+
+        if (preg_match($pola, $reply, $cocok) !== 1) {
+            return false;
+        }
+
+        $bulat = (string) preg_replace('~[ \x{00A0}\x{202F}]~u', '', $cocok[1]);
+        $desimal = str_replace(',', '.', $cocok[2] ?? '');
+
+        return bccomp($bulat.$desimal, $stok, 3) === 0;
+    }
+
+    private function jumlahStok(string $stok, string $satuan): string
+    {
+        [$bulat, $desimal] = array_pad(explode('.', $stok, 2), 2, '');
+        $bulat = (string) preg_replace('~\B(?=(?:[0-9]{3})+$)~', "\u{202F}", $bulat);
+        $desimal = rtrim($desimal, '0');
+
+        return $bulat.($desimal === '' ? '' : ','.$desimal).' '.$satuan;
+    }
+
+    private function teksBahanAman(string $teks): string
+    {
+        [$bersih] = PenyaringBalasan::saring($teks);
+        $teks = $bersih === null ? '' : WriteDraftTool::satuBaris(self::tanpaMarkdown($bersih));
+
+        return PenyaringBalasan::adaJejakInternal($teks) ? '' : $teks;
     }
 
     /**

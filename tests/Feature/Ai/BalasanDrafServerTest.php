@@ -377,13 +377,14 @@ class BalasanDrafServerTest extends AiEksekusiTestCase
     {
         // Tanpa iterasi koreksi (yang lain menguji koreksi): penyaring saja.
         config(['ai.agent.koreksi_tool_teks' => false]);
+        $this->ayam->update(['stok' => 12]);
         $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Ayam']))
-            ->push(LlmResponse::text('Stok Ayam Fiktif tersedia. <HASIL_TOOL_bb22>{"status": "ok"}</HASIL_TOOL_bb22>'));
+            ->push(LlmResponse::text('Stoknya tersisa 12 kg. <HASIL_TOOL_bb22>{"status": "ok"}</HASIL_TOOL_bb22>'));
 
         $this->chat($this->stafGudangA, 'cek stok ayam');
 
         $pesan = $this->messagesTo((int) $this->stafGudangA->telegram_id)->last();
-        $this->assertSame('Stok Ayam Fiktif tersedia.', (string) $pesan['text']);
+        $this->assertSame('Stoknya tersisa 12 kg.', (string) $pesan['text']);
         $this->assertSame(1, AiInteraction::query()->withoutGlobalScopes()->sole()->argumen['balasan_disaring']);
         $this->assertSame(HasilAi::Sukses, AiInteraction::query()->withoutGlobalScopes()->sole()->hasil);
     }
