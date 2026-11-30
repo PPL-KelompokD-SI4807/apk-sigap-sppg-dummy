@@ -141,14 +141,15 @@ class AiAgentServiceTest extends MasterApiTestCase
         return [
             ['Totalnya 20 kg.', 'Totalnya 20 kg.'],
             ['Berikut total stoknya:', 'Total stok: 20 kg.'],
+            ['Berikut total stoknya:', 'Total stok: 20 kg, 5 liter.', true],
         ];
     }
 
     #[DataProvider('jawabanTotalStok')]
-    public function test_total_stok_dua_bahan_tetap_memuat_jumlah_dan_satuan(string $jawaban, string $diharapkan): void
+    public function test_total_stok_dikelompokkan_menurut_satuan(string $jawaban, string $diharapkan, bool $tambahLiter = false): void
     {
         BahanBaku::factory()->create([
-            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih', 'stok' => 8, 'satuan' => 'kg',
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Putih', 'stok' => 8, 'satuan' => 'Kg',
         ]);
         BahanBaku::factory()->create([
             'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Merah', 'stok' => 12, 'satuan' => 'kg',
@@ -156,12 +157,30 @@ class AiAgentServiceTest extends MasterApiTestCase
         BahanBaku::factory()->create([
             'sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif SPPG B', 'stok' => 99, 'satuan' => 'kg',
         ]);
+        if ($tambahLiter) {
+            BahanBaku::factory()->create([
+                'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif Liter', 'stok' => 5, 'satuan' => 'liter',
+            ]);
+        }
         $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
             ->push(LlmResponse::text($jawaban));
 
         $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa total stok beras?'));
 
         $this->assertSame($diharapkan, $reply->text);
+    }
+
+    public function test_pertanyaan_stok_minimum_menggunakan_nilai_minimum_dari_tool(): void
+    {
+        BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => 12, 'stok_minimum' => 40, 'satuan' => 'kg',
+        ]);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+            ->push(LlmResponse::text('Stoknya tersisa 12 kg.'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa stok minimum beras?'));
+
+        $this->assertSame("Stok minimum bahan baku:\n- Beras Fiktif: 40 kg", $reply->text);
     }
 
     public function test_daftar_bahan_baku_tetap_tampil_pada_balasan_gabungan_yang_dipotong(): void

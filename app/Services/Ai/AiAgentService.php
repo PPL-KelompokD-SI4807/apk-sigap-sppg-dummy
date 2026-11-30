@@ -467,7 +467,11 @@ class AiAgentService
         $ringkasanBahan = match (true) {
             $hasilBahan === null => null,
             preg_match('~\bstok(?:nya)?\b~iu', $text) === 1 => $this->ringkasanStokBahan(
-                $hasilBahan, $reply, $adaBahanLain, preg_match('~\b(?:total|gabungan|keseluruhan)\b~iu', $text) === 1,
+                $hasilBahan,
+                $reply,
+                $adaBahanLain,
+                preg_match('~\b(?:total|gabungan|keseluruhan)\b~iu', $text) === 1,
+                preg_match('~\b(?:minimum|minimal)\b~iu', $text) === 1,
             ),
             preg_match('~\b(?:daftar|cari(?:kan)?|tampilkan|sebutkan|apa\s+saja)\b~iu', $text) === 1 => $this->daftarBahanBaku($hasilBahan, $reply, $adaBahanLain),
             default => null,
@@ -525,46 +529,49 @@ class AiAgentService
     }
 
     /** @param array<int, array<string, mixed>> $hasil */
-    private function ringkasanStokBahan(array $hasil, string $reply, bool $adaLagi, bool $total): ?string
+    private function ringkasanStokBahan(array $hasil, string $reply, bool $adaLagi, bool $total, bool $minimum): ?string
     {
+        $label = $minimum ? 'stok minimum' : 'stok';
         if ($hasil === []) {
-            return 'Tidak ada bahan baku yang cocok untuk diperiksa stoknya.';
+            return 'Tidak ada bahan baku yang cocok untuk diperiksa '.$label.'nya.';
         }
 
         $perSatuan = [];
         $baris = [];
         foreach ($hasil as $bahan) {
             $satuan = $this->teksBahanAman($bahan['satuan'] ?? '');
-            $stok = (string) ($bahan['stok'] ?? '');
+            $stok = (string) ($bahan[$minimum ? 'stok_minimum' : 'stok'] ?? '');
             if ($satuan === '' || preg_match('~^\d+(?:\.\d{1,3})?$~D', $stok) !== 1) {
                 continue;
             }
 
-            $perSatuan[$satuan] = bcadd($perSatuan[$satuan] ?? '0', $stok, 3);
+            $kunciSatuan = mb_strtolower($satuan);
+            $perSatuan[$kunciSatuan] = bcadd($perSatuan[$kunciSatuan] ?? '0', $stok, 3);
             $nama = $this->teksBahanAman($bahan['nama']) ?: '[Nama tidak dapat ditampilkan]';
             $baris[] = '- '.$nama.': '.$this->jumlahStok($stok, $satuan);
         }
 
         if ($baris === []) {
-            return 'Jumlah dan satuan stok belum tersedia untuk hasil pencarian ini.';
+            return 'Jumlah dan satuan '.$label.' belum tersedia untuk hasil pencarian ini.';
         }
 
         $sebagian = $adaLagi || count($baris) !== count($hasil);
-        if (($total || count($hasil) === 1) && count($perSatuan) === 1 && ! $sebagian
+        if (! $minimum && ($total || count($hasil) === 1) && count($perSatuan) === 1 && ! $sebagian
             && $this->jawabanStokSesuai(reset($perSatuan), (string) array_key_first($perSatuan), $reply)) {
             return null;
         }
 
         if ($total) {
+            ksort($perSatuan, SORT_STRING);
             $jumlah = [];
             foreach ($perSatuan as $satuan => $stok) {
                 $jumlah[] = $this->jumlahStok($stok, (string) $satuan);
             }
 
-            return ($sebagian ? 'Total stok dari data yang tersedia: ' : 'Total stok: ').implode(', ', $jumlah).'.';
+            return 'Total '.$label.($sebagian ? ' dari data yang tersedia: ' : ': ').implode(', ', $jumlah).'.';
         }
 
-        return ($sebagian ? "Stok dari data yang tersedia:\n" : "Stok bahan baku:\n").implode("\n", $baris);
+        return ucfirst($label).($sebagian ? " dari data yang tersedia:\n" : " bahan baku:\n").implode("\n", $baris);
     }
 
     private function jawabanStokSesuai(string $stok, string $satuan, string $reply): bool
