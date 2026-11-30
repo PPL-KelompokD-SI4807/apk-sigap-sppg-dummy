@@ -236,6 +236,7 @@ class AiAgentService
         $budget = (float) config('ai.agent.time_budget_seconds', 25);
         $deadline = $started + $budget;
         $nonce = $this->parser->nonce();
+        $tanyaStok = preg_match('~\bstok(?:nya)?\b~iu', $text) === 1;
         $bacaNota = $input->type === JenisInputAi::Foto
             && $user->can('create', PembelianBahan::class)
             && in_array(NotaPembelian::TOOL, (array) config('ai.foto.tool_tulis'), true)
@@ -366,7 +367,7 @@ class AiAgentService
                 }
 
                 if ($result->status === ToolResult::OK) {
-                    if ($call->name === 'cari_bahan_baku' && ! isset($call->arguments['id'])) {
+                    if ($call->name === 'cari_bahan_baku' && ($tanyaStok || ! isset($call->arguments['id']))) {
                         $hasilBahan ??= [];
                         foreach ($result->data['hasil'] as $baris) {
                             $hasilBahan[$baris['id']] = $baris;
@@ -464,15 +465,14 @@ class AiAgentService
             ));
         }
 
+        $totalStok = $tanyaStok && preg_match('~\b(?:total|gabungan|keseluruhan)\b~iu', $text) === 1;
+        $stokMinimum = $tanyaStok && preg_match('~\b(?:minimum|minimal)\b~iu', $text) === 1;
+        $stokAktual = $tanyaStok && preg_match('~\b(?:aktual|saat ini|sekarang|tersisa|stok(?:nya)?\s+(?:dan|serta)\s+(?:stok\s+)?(?:minimum|minimal))\b~iu', $text) === 1;
         $ringkasanBahan = match (true) {
             $hasilBahan === null => null,
-            preg_match('~\bstok(?:nya)?\b~iu', $text) === 1 => $this->ringkasanStokBahan(
-                $hasilBahan,
-                $reply,
-                $adaBahanLain,
-                preg_match('~\b(?:total|gabungan|keseluruhan)\b~iu', $text) === 1,
-                preg_match('~\b(?:minimum|minimal)\b~iu', $text) === 1,
-            ),
+            $stokMinimum && $stokAktual && $hasilBahan !== [] => $this->ringkasanStokBahan($hasilBahan, $reply, $adaBahanLain, $totalStok, 'stok aktual')."\n\n"
+                .$this->ringkasanStokBahan($hasilBahan, $reply, $adaBahanLain, $totalStok, 'stok minimum'),
+            $tanyaStok => $this->ringkasanStokBahan($hasilBahan, $reply, $adaBahanLain, $totalStok, $stokMinimum ? 'stok minimum' : 'stok'),
             preg_match('~\b(?:daftar|cari(?:kan)?|tampilkan|sebutkan|apa\s+saja)\b~iu', $text) === 1 => $this->daftarBahanBaku($hasilBahan, $reply, $adaBahanLain),
             default => null,
         };
@@ -529,9 +529,8 @@ class AiAgentService
     }
 
     /** @param array<int, array<string, mixed>> $hasil */
-    private function ringkasanStokBahan(array $hasil, string $reply, bool $adaLagi, bool $total, bool $minimum): ?string
+    private function ringkasanStokBahan(array $hasil, string $reply, bool $adaLagi, bool $total, string $label): ?string
     {
-        $label = $minimum ? 'stok minimum' : 'stok';
         if ($hasil === []) {
             return 'Tidak ada bahan baku yang cocok untuk diperiksa '.$label.'nya.';
         }
@@ -540,7 +539,7 @@ class AiAgentService
         $baris = [];
         foreach ($hasil as $bahan) {
             $satuan = $this->teksBahanAman($bahan['satuan'] ?? '');
-            $stok = (string) ($bahan[$minimum ? 'stok_minimum' : 'stok'] ?? '');
+            $stok = (string) ($bahan[$label === 'stok minimum' ? 'stok_minimum' : 'stok'] ?? '');
             if ($satuan === '' || preg_match('~^\d+(?:\.\d{1,3})?$~D', $stok) !== 1) {
                 continue;
             }
@@ -556,7 +555,7 @@ class AiAgentService
         }
 
         $sebagian = $adaLagi || count($baris) !== count($hasil);
-        if (! $minimum && ($total || count($hasil) === 1) && count($perSatuan) === 1 && ! $sebagian
+        if ($label === 'stok' && ($total || count($hasil) === 1) && count($perSatuan) === 1 && ! $sebagian
             && $this->jawabanStokSesuai(reset($perSatuan), (string) array_key_first($perSatuan), $reply)) {
             return null;
         }

@@ -170,17 +170,45 @@ class AiAgentServiceTest extends MasterApiTestCase
         $this->assertSame($diharapkan, $reply->text);
     }
 
-    public function test_pertanyaan_stok_minimum_menggunakan_nilai_minimum_dari_tool(): void
+    public static function pertanyaanStokMinimum(): array
     {
-        BahanBaku::factory()->create([
+        $minimum = "Stok minimum bahan baku:\n- Beras Fiktif: 40 kg";
+
+        return [
+            'pencarian nama' => [false, 'Berapa stok minimum beras?', $minimum],
+            'detail berdasarkan ID' => [true, 'Berapa stok minimum beras?', $minimum],
+            'aktual dan minimum berdasarkan ID' => [
+                true, 'Berapa stok aktual dan minimum beras?', "Stok aktual bahan baku:\n- Beras Fiktif: 12 kg\n\n".$minimum,
+            ],
+        ];
+    }
+
+    #[DataProvider('pertanyaanStokMinimum')]
+    public function test_pertanyaan_stok_minimum_menggunakan_nilai_minimum_dari_tool(bool $pakaiId, string $pertanyaan, string $diharapkan): void
+    {
+        $bahan = BahanBaku::factory()->create([
             'sppg_id' => $this->sppgA, 'nama' => 'Beras Fiktif', 'stok' => 12, 'stok_minimum' => 40, 'satuan' => 'kg',
         ]);
-        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['q' => 'Beras']))
+        $argumen = $pakaiId ? ['id' => $bahan->id] : ['q' => 'Beras'];
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', $argumen))
             ->push(LlmResponse::text('Stoknya tersisa 12 kg.'));
+
+        $reply = $this->agent()->handle($this->kepalaA, AiInput::text($pertanyaan));
+
+        $this->assertSame($diharapkan, $reply->text);
+    }
+
+    public function test_stok_minimum_berdasarkan_id_tetap_terbatas_pada_sppg(): void
+    {
+        $bahan = BahanBaku::factory()->create([
+            'sppg_id' => $this->sppgB, 'nama' => 'Beras Fiktif', 'stok' => 12, 'stok_minimum' => 40, 'satuan' => 'kg',
+        ]);
+        $this->llm->push(LlmResponse::toolCall('cari_bahan_baku', ['id' => $bahan->id]))
+            ->push(LlmResponse::text('Berikut stok minimumnya.'));
 
         $reply = $this->agent()->handle($this->kepalaA, AiInput::text('Berapa stok minimum beras?'));
 
-        $this->assertSame("Stok minimum bahan baku:\n- Beras Fiktif: 40 kg", $reply->text);
+        $this->assertSame('Tidak ada bahan baku yang cocok untuk diperiksa stok minimumnya.', $reply->text);
     }
 
     public function test_daftar_bahan_baku_tetap_tampil_pada_balasan_gabungan_yang_dipotong(): void
