@@ -23,7 +23,7 @@ use Throwable;
 /**
  * Evaluasi akurasi Agen AI terhadap kumpulan kasus teks fiktif (NFR-11: akurasi pemilihan tool dan pengisian kolom).
  *
- *   php artisan sigap:ai-evaluasi [--mulai=1] [--batas=] [--berkas=tests/ai-eval/kasus.json] [--jeda=3000]
+ *   php artisan sigap:ai-evaluasi [--mulai=1] [--batas=] [--berkas=tests/ai-eval/kasus.json] [--jeda=3000] [--ulang=3]
  *
  * Memanggil LLM SUNGGUHAN (kuota penyedia terpakai): HANYA dijalankan manual, tidak pernah dari CI/scheduler.
  * Tiap kasus dijalankan lewat AiAgentService::handle (jalur yang sama dengan bot: sanitasi, rate limit, HakModulAi,
@@ -116,7 +116,16 @@ class AiEvaluasi extends Command
         }
 
         $sesudah = $this->hitungTabel();
-        $ringkasan = $this->susunRingkasan($hasil, $llm->modelName(), $mulai, $batas, $jeda, $sebelum === $sesudah);
+        $ringkasan = $this->susunRingkasan(
+            $hasil,
+            $llm->modelName(),
+            $mulai,
+            $batas,
+            $jeda,
+            $ulang,
+            $totalUlang,
+            $sebelum === $sesudah,
+        );
         $berkas = $this->simpan($terpilih, $hasil, $ringkasan);
 
         $this->tampilkan($ringkasan);
@@ -167,7 +176,10 @@ class AiEvaluasi extends Command
     /** @return list<array<string, mixed>>|null */
     private function muatKasus(string $berkas): ?array
     {
-        $path = str_starts_with($berkas, DIRECTORY_SEPARATOR) ? $berkas : base_path($berkas);
+        $absolut = str_starts_with($berkas, '/')
+            || (DIRECTORY_SEPARATOR === '\\'
+                && (str_starts_with($berkas, '\\') || preg_match('~^[a-z]:[/\\\\]~i', $berkas) === 1));
+        $path = $absolut ? $berkas : base_path($berkas);
 
         if (! is_file($path) || ! is_readable($path)) {
             $this->error('Berkas kasus tidak ditemukan atau tidak dapat dibaca: '.$berkas);
@@ -335,8 +347,16 @@ class AiEvaluasi extends Command
      * @param  list<array<string, mixed>>  $hasil
      * @return array<string, mixed>
      */
-    private function susunRingkasan(array $hasil, string $model, int $mulai, ?int $batas, int $jeda, bool $dataTidakBerubah): array
-    {
+    private function susunRingkasan(
+        array $hasil,
+        string $model,
+        int $mulai,
+        ?int $batas,
+        int $jeda,
+        int $ulang,
+        int $totalUlang,
+        bool $dataTidakBerubah,
+    ): array {
         $per = [];
 
         foreach ($hasil as $r) {
@@ -351,6 +371,8 @@ class AiEvaluasi extends Command
             'mulai' => $mulai,
             'batas' => $batas,
             'jeda_ms' => $jeda,
+            'ulang_maks_per_kasus' => $ulang,
+            'total_ulang' => $totalUlang,
             'data_tidak_berubah' => $dataTidakBerubah,
             'total' => $this->hitungGrup($hasil),
             'per_modul' => array_map(fn (array $g) => $this->hitungGrup($g), $per),
@@ -414,6 +436,7 @@ class AiEvaluasi extends Command
         $baris = fn (string $nama, array $g): array => [
             $nama,
             $g['kasus'],
+            $g['dinilai'],
             $g['galat'],
             $g['tool_benar'].'/'.$g['dinilai'],
             $g['akurasi_tool'] === null ? '-' : $g['akurasi_tool'].'%',
@@ -429,6 +452,11 @@ class AiEvaluasi extends Command
 
         $rows[] = $baris('TOTAL', $ringkasan['total']);
 
-        $this->table(['Modul', 'Kasus', 'Galat', 'Tool benar', 'Akurasi tool', 'Kolom cocok', 'Akurasi kolom'], $rows);
+        $this->table(['Modul', 'Kasus', 'Dinilai', 'Galat', 'Tool benar', 'Akurasi tool', 'Kolom cocok', 'Akurasi kolom'], $rows);
+        $this->line(sprintf(
+            'Pengulangan 429: %d kali (batas %d per kasus).',
+            $ringkasan['total_ulang'],
+            $ringkasan['ulang_maks_per_kasus'],
+        ));
     }
 }
