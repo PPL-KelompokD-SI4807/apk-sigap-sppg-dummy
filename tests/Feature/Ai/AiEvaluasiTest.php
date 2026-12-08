@@ -100,7 +100,8 @@ class AiEvaluasiTest extends TestCase
     {
         $this->skripUji();
 
-        [$kode, $output, $isi] = $this->jalankan(['--berkas' => $this->berkasKasus()]);
+        // --ulang=0: tes ini menguji perhitungan saat ADA kasus galat, jadi 429 pada K004 tidak diulang.
+        [$kode, $output, $isi] = $this->jalankan(['--berkas' => $this->berkasKasus(), '--ulang' => 0]);
 
         $this->assertSame(0, $kode, $output);
         $this->assertNotSame([], $isi, 'Berkas hasil harus tersimpan di storage/app/ai-eval.');
@@ -127,7 +128,11 @@ class AiEvaluasiTest extends TestCase
         $this->assertSame(60.0, $total['akurasi_kolom']);
         $this->assertSame(2, $isi['ringkasan']['per_modul']['keluhan']['kasus']);
 
-        $this->assertStringContainsString('TOTAL', $output);
+        $this->assertSame(0, $isi['ringkasan']['ulang_maks_per_kasus']);
+        $this->assertSame(0, $isi['ringkasan']['total_ulang']);
+        $this->assertStringContainsString('Dinilai', $output);
+        $this->assertMatchesRegularExpression('/\|\s*TOTAL\s*\|\s*4\s*\|\s*3\s*\|\s*1\s*\|/', $output);
+        $this->assertStringContainsString('Pengulangan 429: 0 kali (batas 0 per kasus).', $output);
         $this->assertStringContainsString('titik-layanan', $output);
     }
 
@@ -144,6 +149,8 @@ class AiEvaluasiTest extends TestCase
         $this->assertSame(['K002', 'K003'], array_column($isi['kasus'], 'id'));
         $this->assertSame(2, $isi['ringkasan']['mulai']);
         $this->assertSame(2, $isi['ringkasan']['batas']);
+        $this->assertSame(3, $isi['ringkasan']['ulang_maks_per_kasus']);
+        $this->assertSame(0, $isi['ringkasan']['total_ulang']);
         $this->assertSame(2, $isi['ringkasan']['total']['tool_benar']);
         $this->assertCount(2, $this->llm->calls, 'Hanya dua kasus yang diproses; iterasi ringkasan tidak ke penyedia.');
     }
@@ -168,11 +175,12 @@ class AiEvaluasiTest extends TestCase
 
     public function test_429_dicatat_sebagai_galat_tanpa_menghentikan_run(): void
     {
+        // --ulang=0 mematikan pengulangan, sehingga 429 tetap tercatat sebagai galat dan run berlanjut.
         $this->llm
             ->push(LlmException::fromStatus(429))
             ->push(LlmResponse::toolCall('cari_keluhan', ['status' => 'baru']));
 
-        [$kode, , $isi] = $this->jalankan(['--berkas' => $this->berkasKasus(), '--mulai' => 1, '--batas' => 3]);
+        [$kode, , $isi] = $this->jalankan(['--berkas' => $this->berkasKasus(), '--mulai' => 1, '--batas' => 3, '--ulang' => 0]);
 
         $this->assertSame(0, $kode);
         $hasil = collect($isi['hasil'])->keyBy('id');
@@ -182,6 +190,49 @@ class AiEvaluasiTest extends TestCase
         $this->assertFalse($hasil['K001']['tool_benar']);
         $this->assertSame('ok', $hasil['K002']['status'], 'Run berlanjut ke kasus berikutnya setelah galat.');
         $this->assertSame(1, $isi['ringkasan']['total']['galat']);
+    }
+
+    public function test_429_diulang_sehingga_kasus_tidak_hilang_dari_penyebut(): void
+    {
+        // 429 adalah penolakan batas laju penyedia, bukan kesalahan model. Tanpa pengulangan, kasusnya
+        // hilang dari penyebut akurasi tanpa terlihat: pada 24 Nov 2026 run 50 kasus menghasilkan 30 galat
+        // 429, dan akurasi 90% ternyata dihitung hanya atas 20 kasus.
+        $this->llm
+            ->push(LlmException::fromStatus(429))
+            ->push(LlmResponse::toolCall('cari_pengguna', ['q' => 'budi']));
+
+        [$kode, $output, $isi] = $this->jalankan([
+            '--berkas' => $this->berkasKasus(), '--mulai' => 1, '--batas' => 1, '--ulang' => 2, '--jeda' => 0,
+        ]);
+
+        $this->assertSame(0, $kode);
+        $hasil = collect($isi['hasil'])->keyBy('id');
+        $this->assertSame('ok', $hasil['K001']['status'], 'Setelah diulang, kasus dinilai dan tidak hilang dari penyebut.');
+        $this->assertSame(0, $isi['ringkasan']['total']['galat']);
+        $this->assertSame(1, $isi['ringkasan']['total']['dinilai']);
+        $this->assertSame(2, $isi['ringkasan']['ulang_maks_per_kasus']);
+        $this->assertSame(1, $isi['ringkasan']['total_ulang']);
+        $this->assertStringContainsString('Pengulangan 429: 1 kali (batas 2 per kasus).', $output);
+        $this->assertCount(2, $this->llm->calls);
+    }
+
+    public function test_pengulangan_yang_tetap_galat_terhitung_tanpa_menambah_kasus_dinilai(): void
+    {
+        $this->llm
+            ->push(LlmException::fromStatus(429))
+            ->push(LlmException::fromStatus(429));
+
+        [$kode, $output, $isi] = $this->jalankan([
+            '--berkas' => $this->berkasKasus(), '--batas' => 1, '--ulang' => 1,
+        ]);
+
+        $this->assertSame(0, $kode, $output);
+        $this->assertSame(1, $isi['ringkasan']['total']['kasus']);
+        $this->assertSame(1, $isi['ringkasan']['total']['galat']);
+        $this->assertSame(0, $isi['ringkasan']['total']['dinilai']);
+        $this->assertSame(1, $isi['ringkasan']['ulang_maks_per_kasus']);
+        $this->assertSame(1, $isi['ringkasan']['total_ulang']);
+        $this->assertCount(2, $this->llm->calls);
     }
 
     public function test_menolak_bila_llm_tidak_dikonfigurasi(): void

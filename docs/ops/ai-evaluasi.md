@@ -22,6 +22,10 @@ php artisan sigap:ai-evaluasi --mulai=26 --batas=25 --jeda=5000
 
 # berkas kasus lain
 php artisan sigap:ai-evaluasi --berkas=tests/ai-eval/kasus.json
+
+# Uji singkat pada kontainer app staging
+docker compose exec -T app sh -c 'test -r tests/ai-eval/kasus.json' && \
+  docker compose exec -T app php artisan sigap:ai-evaluasi --batas=3 --jeda=20000 --ulang=1
 ```
 
 | Opsi | Arti |
@@ -29,15 +33,19 @@ php artisan sigap:ai-evaluasi --berkas=tests/ai-eval/kasus.json
 | `--mulai=N` | nomor urut kasus pertama (mulai dari 1) |
 | `--batas=N` | jumlah kasus maksimum; kosong = sampai akhir |
 | `--berkas=` | berkas kasus JSON (relatif terhadap root proyek atau path absolut) |
-| `--jeda=ms` | jeda antar-kasus; bawaan `config('ai.evaluasi.jeda_ms')` (env `AI_EVAL_JEDA_MS`, 3000) |
+| `--jeda=ms` | Jeda antarkasus dalam milidetik. Bawaan 3000 dari `AI_EVAL_JEDA_MS`. |
+| `--ulang=N` | Jumlah pengulangan maksimum per kasus saat HTTP 429. Bawaan 3. Gunakan 0 untuk mematikan pengulangan. |
 
-Galat penyedia (429 kuota/TPM, timeout, dll.) pada satu kasus dicatat sebagai `galat` dan run berlanjut. Kasus `galat`
-tidak ikut penyebut akurasi (dilaporkan terpisah); ulangi dengan `--mulai`/`--batas` setelah kuota pulih.
+Kasus yang tetap gagal setelah pengulangan atau mengalami galat lain seperti timeout dicatat sebagai `galat`. Evaluasi
+berlanjut ke kasus berikutnya. Kasus berstatus `galat` dikeluarkan dari penyebut akurasi dan dapat dijalankan ulang dengan
+`--mulai` dan `--batas` setelah kuota pulih.
 
 ## Keluaran
-- Tabel ringkas di konsol: per modul dan TOTAL (kasus, galat, tool benar, akurasi tool, kolom cocok/total, akurasi kolom).
-- Berkas `storage/app/ai-eval/<Y-m-d_His>.json`: `ringkasan`, `kasus` (yang dijalankan), `hasil` (per kasus: status,
-  tool dipilih/diharapkan, argumen aktual/diharapkan, kolom cocok, token, durasi).
+- Tabel konsol menampilkan jumlah kasus, kasus yang dinilai, galat, dan akurasi per modul serta total. Di bawah tabel,
+  konsol menampilkan jumlah pengulangan HTTP 429 dan batas pengulangan per kasus.
+- Berkas `storage/app/ai-eval/<Y-m-d_His>.json` berisi `ringkasan`, `kasus`, dan `hasil`. Pada `ringkasan`,
+  `ulang_maks_per_kasus` menyimpan batas `--ulang`, `total_ulang` menghitung semua pengulangan yang dijalankan, dan
+  `total.dinilai` mencatat jumlah kasus yang masuk perhitungan akurasi. Setiap pengulangan dihitung, termasuk yang berakhir galat.
 - Akurasi tool = kasus dengan tool dipilih sama dengan yang diharapkan / kasus dinilai. Akurasi kolom = jumlah kunci
   argumen yang diharapkan yang nilainya cocok / jumlah kunci yang diharapkan (tool salah = 0 kolom cocok). Normalisasi:
   teks trim + huruf kecil, angka numerik, boolean, tanggal `Y-m-d`, jam `H:i`.
@@ -55,3 +63,19 @@ Jumlah baris `ai_drafts`, `ai_interactions`, `users`, `sppgs` dibandingkan sebel
 - Kasus hanya berisi data fiktif (tanpa NIK, tanpa nama atau HP sungguhan). Pesan kasus dikirim ke penyedia LLM.
 - Kunci API tidak pernah dicetak atau disimpan di berkas hasil. Auto-increment MySQL dapat naik walau baris di-rollback.
 - Jangan menambah kasus berisi data sungguhan atau NIK.
+
+## Batas laju penyedia (429)
+
+Kuota gratis Groq menolak permintaan yang terlalu rapat dengan HTTP 429. Pada run 24 November 2026
+dengan jeda bawaan 3 detik, **30 dari 50 kasus** ditolak 429. Akurasi yang dilaporkan saat itu (90%)
+dihitung dari 20 kasus yang lolos. Kolom `Dinilai` sekarang memperlihatkan penyebut tersebut.
+
+Gunakan opsi berikut untuk mengatur pengulangan dan jeda antarkasus.
+
+- `--ulang` (bawaan 3) mengulang kasus yang ditolak 429, dengan tunggu mundur eksponensial dan
+  menghormati header `Retry-After` bila penyedia mengirimkannya. `--ulang=0` mematikannya.
+- `--jeda` sebaiknya dinaikkan untuk model besar. Untuk `openai/gpt-oss-120b` di kuota gratis,
+  20000 ms terbukti cukup; 3000 ms tidak.
+
+**Saat membaca hasil, periksa kolom Galat lebih dulu.** Akurasi dihitung atas kasus yang tidak galat,
+jadi angka akurasi tinggi dengan galat banyak berarti sampelnya kecil, bukan modelnya bagus.
