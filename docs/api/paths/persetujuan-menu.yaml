@@ -82,6 +82,10 @@
       Hanya Investor pemilik SPPG pengajuan (pivot + `X-SPPG-Id`); peran lain termasuk Admin -> 403.
       Transaksi mengunci menu lalu pengajuan. 409 bila pengajuan sudah diputuskan/dibatalkan, menu berubah,
       atau `versi_menu` tidak sama dengan versi menu di server. Tidak ada endpoint ubah/hapus pengajuan.
+      Mendukung header `Idempotency-Key` (NFR-07): kirim ulang dengan kunci dan payload sama mengembalikan
+      respons semula (`Idempotent-Replayed: true`) tanpa memicu 409 keputusan ganda.
+    parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
     requestBody:
       required: true
       content:

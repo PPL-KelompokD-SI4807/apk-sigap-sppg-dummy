@@ -13,5 +13,6 @@ Route::get('pembelian-bahan/{pembelian_bahan}', [PembelianBahanController::class
 // throttle:unggah juga pada ubah: tiap ubah menaikkan versi dan memicu ikat nota (sama seperti pengeluaran.update).
 Route::match(['put', 'patch'], 'pembelian-bahan/{pembelian_bahan}', [PembelianBahanController::class, 'update'])
     ->middleware('throttle:unggah')->whereNumber('pembelian_bahan')->name('pembelian-bahan.update');
+// NFR-07: kirim ulang verifikasi pembelian mengembalikan respons semula tanpa 409 keputusan ganda.
 Route::post('pembelian-bahan/{pembelian_bahan}/verifikasi', [PembelianBahanController::class, 'verifikasi'])
-    ->whereNumber('pembelian_bahan')->name('pembelian-bahan.verifikasi');
+    ->middleware(IdempotencyKey::class)->whereNumber('pembelian_bahan')->name('pembelian-bahan.verifikasi');

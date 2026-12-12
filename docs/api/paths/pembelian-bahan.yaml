@@ -163,6 +163,10 @@
       `pengeluaran_id` terisi; ambang anggaran 80/100% dievaluasi. `ditolak`: `alasan` wajib (5..500).
       Kunci baris: sppgs -> pembelian_bahans -> pengeluarans. 409 `status_tidak_valid` (keputusan ganda) atau
       `versi_tidak_cocok`. Tidak ada tool Agen AI untuk endpoint ini.
+      Mendukung header `Idempotency-Key` (NFR-07): kirim ulang dengan kunci dan payload sama mengembalikan
+      respons semula (`Idempotent-Replayed: true`) tanpa memicu 409 keputusan ganda.
+    parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
     requestBody:
       required: true
       content:
