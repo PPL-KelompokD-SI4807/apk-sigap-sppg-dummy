@@ -314,6 +314,10 @@
       422 (`alasan`): `harga_bahan_belum_lengkap` (bahan tanpa harga/konversi: `errors.bahan` + `bahan_bermasalah`, atau menu tanpa
       komposisi), `jumlah_porsi_nol` (belum ada jadwal produksi maupun penerima manfaat aktif), `biaya_melebihi_batas`
       (biaya per porsi >= 1.000.000.000.000 atau total >= 100.000.000.000.000; tidak muat di kolom snapshot).
+      Mendukung header `Idempotency-Key` (NFR-07): kirim ulang dengan kunci dan payload sama mengembalikan
+      respons semula (`Idempotent-Replayed: true`) tanpa memicu 409 atau menggandakan pengajuan.
+    parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
     requestBody:
       required: true
       content:
