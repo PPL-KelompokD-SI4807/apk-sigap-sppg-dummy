@@ -33,11 +33,11 @@ use Illuminate\Support\Str;
 
 /**
  * Pemetaan jenis model (kolom audit_logs.auditable_type) ke nama modul yang ramah (`keluhan`, `bahan-baku`)
- * untuk GET /api/v1/audit-log, serta penyaring nilai audit saat ditampilkan (defense in depth).
+ * untuk GET /api/v1/audit-log, serta penyaring dan penyamar nilai audit saat ditampilkan (defense in depth).
  *
  * Penyaring tampilan TIDAK mengubah cara audit dicatat: ia menyaring ulang nilai_lama/nilai_baru memakai
- * daftar kolom terlarang model (Auditable::auditKolomTerlarang) dan pola kunci sensitif, sehingga log lama
- * yang tercatat sebelum sebuah kolom dikecualikan tetap tidak bocor.
+ * daftar kolom terlarang model (Auditable::auditKolomTerlarang), pola kunci sensitif, dan daftar kolom
+ * data pribadi yang disamarkan per model, sehingga log lama tetap tidak bocor.
  */
 final class ModulAudit
 {
@@ -78,8 +78,22 @@ final class ModulAudit
     /** Aksi bawaan trait Auditable; peristiwa khusus (auth.*, ai_eksekusi_draf, dst.) ikut dari data. */
     public const AKSI_BAWAAN = ['created', 'updated', 'deleted', 'restored'];
 
+    /** Penanda nilai data pribadi yang disamarkan saat ditampilkan di Log Audit. */
+    public const PENANDA_TERSAMAR = '***';
+
     /** Pola kunci yang tidak pernah ditampilkan, apa pun model dan isi log lamanya. */
     private const POLA_TERLARANG = '/password|passwd|sandi|remember|secret|api_?key|init_?data|token|hash|(^|_)nik($|_)|(^|_)ktp($|_)|telegram_id|chat_id/i';
+
+    /**
+     * Kolom data pribadi per model yang nilainya disamarkan (`***`) pada tampilan Log Audit.
+     *
+     * @var array<class-string<Model>, list<string>>
+     */
+    private const KOLOM_TERSAMAR = [
+        PenerimaManfaat::class => ['catatan_alergi'],
+        BuktiDistribusi::class => ['nama_pic'],
+        AiDraft::class => ['payload'],
+    ];
 
     /** @var array<string, list<string>> */
     private static array $cacheKolom = [];
@@ -116,7 +130,7 @@ final class ModulAudit
     }
 
     /**
-     * Saring nilai audit untuk tampilan. Kunci sensitif dibuang rekursif.
+     * Saring nilai audit untuk tampilan: kunci sensitif dibuang rekursif dan kolom data pribadi disamarkan.
      *
      * @param  array<string, mixed>|null  $nilai
      * @return array<string, mixed>|null
@@ -127,15 +141,40 @@ final class ModulAudit
             return null;
         }
 
-        return self::bersihkan($nilai, array_flip(self::kolomTerlarang($type)));
+        $terlarang = array_flip(self::kolomTerlarang($type));
+        $tersamar = array_flip(self::kolomTersamar($type));
+
+        return self::bersihkan($nilai, $terlarang, $tersamar);
+    }
+
+    /**
+     * Samarkan nilai kolom data pribadi per model menjadi `***` tanpa mengubah kunci lain.
+     *
+     * @param  array<string, mixed>|null  $nilai
+     * @return array<string, mixed>|null
+     */
+    public static function samarkan(?array $nilai, string $type): ?array
+    {
+        if ($nilai === null) {
+            return null;
+        }
+
+        return self::bersihkan($nilai, [], array_flip(self::kolomTersamar($type)));
+    }
+
+    /** @return list<string> */
+    public static function kolomTersamar(string $type): array
+    {
+        return self::KOLOM_TERSAMAR[$type] ?? [];
     }
 
     /**
      * @param  array<mixed>  $nilai
      * @param  array<string, int>  $terlarang
+     * @param  array<string, int>  $tersamar
      * @return array<mixed>
      */
-    private static function bersihkan(array $nilai, array $terlarang): array
+    private static function bersihkan(array $nilai, array $terlarang, array $tersamar = []): array
     {
         $hasil = [];
 
@@ -144,7 +183,13 @@ final class ModulAudit
                 continue;
             }
 
-            $hasil[$kunci] = is_array($isi) ? self::bersihkan($isi, $terlarang) : $isi;
+            if (is_string($kunci) && isset($tersamar[$kunci])) {
+                $hasil[$kunci] = $isi === null ? null : self::PENANDA_TERSAMAR;
+
+                continue;
+            }
+
+            $hasil[$kunci] = is_array($isi) ? self::bersihkan($isi, $terlarang, $tersamar) : $isi;
         }
 
         return $hasil;

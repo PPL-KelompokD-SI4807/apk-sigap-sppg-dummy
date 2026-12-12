@@ -4,9 +4,12 @@ namespace Tests\Feature\Audit;
 
 use App\Enums\RelawanUnit;
 use App\Enums\Role;
+use App\Models\AiDraft;
 use App\Models\AuditLog;
 use App\Models\BahanBaku;
+use App\Models\BuktiDistribusi;
 use App\Models\FeedbackKeluhan;
+use App\Models\PenerimaManfaat;
 use App\Models\Pengeluaran;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -216,5 +219,56 @@ class AuditLogApiTest extends MasterApiTestCase
 
         $this->as($this->admin);
         $this->getJson('/api/v1/audit-log')->assertOk()->assertJsonPath('data.0.sppg_id', $this->sppgB);
+    }
+
+    public function test_data_pribadi_per_kolom_disamarkan_di_log_audit(): void
+    {
+        $logAlergi = $this->buatLog(
+            PenerimaManfaat::class,
+            'updated',
+            $this->kepalaA->id,
+            '2026-11-10 08:00:00',
+            ['nama' => 'Penerima Fiktif', 'catatan_alergi' => 'RAHASIA-ALERGI-KACANG'],
+            ['nama' => 'Penerima Fiktif', 'catatan_alergi' => null],
+        );
+        $logPic = $this->buatLog(
+            BuktiDistribusi::class,
+            'updated',
+            $this->kepalaA->id,
+            '2026-11-10 09:00:00',
+            ['nama_pic' => 'RAHASIA-NAMA-PIC-BARU', 'porsi_diterima' => 55],
+            ['nama_pic' => 'RAHASIA-NAMA-PIC-LAMA', 'porsi_diterima' => 50],
+        );
+        $logDrafAi = $this->buatLog(
+            AiDraft::class,
+            'updated',
+            $this->kepalaA->id,
+            '2026-11-10 10:00:00',
+            ['status' => 'dieksekusi', 'payload' => ['nama' => 'RAHASIA-PAYLOAD-BARU', 'alamat' => 'Jl. Fiktif No. 1']],
+            ['status' => 'pending', 'payload' => ['nama' => 'RAHASIA-PAYLOAD-LAMA']],
+        );
+
+        $this->as($this->admin);
+
+        $daftar = $this->getJson('/api/v1/audit-log')->assertOk();
+        $this->assertStringNotContainsString('RAHASIA', $daftar->getContent());
+
+        $detailAlergi = $this->getJson('/api/v1/audit-log/'.$logAlergi->id)->assertOk();
+        $this->assertStringNotContainsString('RAHASIA', $detailAlergi->getContent());
+        $detailAlergi->assertJsonPath('data.nilai_lama.catatan_alergi', null)
+            ->assertJsonPath('data.nilai_baru.catatan_alergi', '***')
+            ->assertJsonPath('data.nilai_baru.nama', 'Penerima Fiktif');
+
+        $detailPic = $this->getJson('/api/v1/audit-log/'.$logPic->id)->assertOk();
+        $this->assertStringNotContainsString('RAHASIA', $detailPic->getContent());
+        $detailPic->assertJsonPath('data.nilai_lama.nama_pic', '***')
+            ->assertJsonPath('data.nilai_baru.nama_pic', '***')
+            ->assertJsonPath('data.nilai_baru.porsi_diterima', 55);
+
+        $detailDrafAi = $this->getJson('/api/v1/audit-log/'.$logDrafAi->id)->assertOk();
+        $this->assertStringNotContainsString('RAHASIA', $detailDrafAi->getContent());
+        $detailDrafAi->assertJsonPath('data.nilai_lama.payload', '***')
+            ->assertJsonPath('data.nilai_baru.payload', '***')
+            ->assertJsonPath('data.nilai_baru.status', 'dieksekusi');
     }
 }
