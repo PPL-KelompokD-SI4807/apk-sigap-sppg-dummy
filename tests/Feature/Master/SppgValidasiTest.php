@@ -3,10 +3,11 @@
 namespace Tests\Feature\Master;
 
 use App\Models\Sppg;
+use Illuminate\Testing\TestResponse;
 
 class SppgValidasiTest extends MasterApiTestCase
 {
-    private function ubah(array $data): \Illuminate\Testing\TestResponse
+    private function ubah(array $data): TestResponse
     {
         return $this->as($this->kepalaA)->patchJson("/api/v1/sppg/{$this->sppgA}", $data);
     }
