@@ -136,7 +136,7 @@ class KolomBgnTest extends MasterApiTestCase
             $this->as($pengguna)->patchJson("/api/v1/sppg/{$this->sppgA}", ['kecamatan' => 'X'])->assertForbidden();
         }
 
-        $this->as($this->kepalaB)->patchJson("/api/v1/sppg/{$this->sppgA}", ['kecamatan' => 'X'])->assertForbidden();
+        $this->as($this->kepalaB)->patchJson("/api/v1/sppg/{$this->sppgA}", ['kecamatan' => 'X'])->assertNotFound();
         $this->assertNull(DB::table('sppgs')->where('id', $this->sppgA)->value('kecamatan'));
     }
 
@@ -191,16 +191,18 @@ class KolomBgnTest extends MasterApiTestCase
     {
         $body = ['saldo_awal' => 1000, 'saldo_awal_tanggal' => '2026-11-01'];
 
-        foreach ([$this->kepalaA, $this->ahliGiziA, $this->stafGudangA, $this->relawanA, $this->kepalaB] as $pengguna) {
+        foreach ([$this->kepalaA, $this->ahliGiziA, $this->stafGudangA, $this->relawanA] as $pengguna) {
             $this->as($pengguna)->putJson("/api/v1/sppg/{$this->sppgA}/saldo-awal", $body)->assertForbidden();
         }
+
+        $this->as($this->kepalaB)->putJson("/api/v1/sppg/{$this->sppgA}/saldo-awal", $body)->assertNotFound();
 
         $investor = User::factory()->role(Role::Investor)->create(['sppg_id' => $this->sppgA]);
         $this->as($investor)->putJson("/api/v1/sppg/{$this->sppgA}/saldo-awal", $body)->assertForbidden();
 
         // Akuntan SPPG B tidak boleh mengubah SPPG A.
         $akuntanB = $this->userOf(Role::Akuntan, $this->sppgB);
-        $this->as($akuntanB)->putJson("/api/v1/sppg/{$this->sppgA}/saldo-awal", $body)->assertForbidden();
+        $this->as($akuntanB)->putJson("/api/v1/sppg/{$this->sppgA}/saldo-awal", $body)->assertNotFound();
 
         // 403 sebelum validasi (tanpa kebocoran aturan) dan tanpa jejak.
         $this->as($this->kepalaA)->putJson("/api/v1/sppg/{$this->sppgA}/saldo-awal", [])->assertForbidden();
