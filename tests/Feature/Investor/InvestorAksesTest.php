@@ -107,8 +107,8 @@ class InvestorAksesTest extends InvestorTestCase
         $this->getJson('/api/v1/bahan-baku')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/sppg')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->sppgB);
         // SPPG A milik investor ini tetapi bukan SPPG aktif -> ditolak (tidak ada data tercampur).
-        $this->getJson("/api/v1/sppg/{$this->sppgA}")->assertForbidden();
-        $this->getJson("/api/v1/sppg/{$this->sppgC}")->assertForbidden();
+        $this->getJson("/api/v1/sppg/{$this->sppgA}")->assertNotFound();
+        $this->getJson("/api/v1/sppg/{$this->sppgC}")->assertNotFound();
 
         $this->sebagai($this->investorAB, $this->sppgA);
         $this->getJson("/api/v1/keluhan/{$keluhanA->id}")->assertOk()->assertJsonPath('data.deskripsi', 'Keluhan fiktif A');
@@ -240,6 +240,6 @@ class InvestorAksesTest extends InvestorTestCase
         $ids = collect($this->getJson('/api/v1/pengguna?per_page=100')->assertOk()->json('data'))->pluck('id')->all();
         $this->assertSame([$this->investorAB->id], $ids);
         $this->getJson("/api/v1/pengguna/{$this->investorC->id}")->assertNotFound();
-        $this->getJson("/api/v1/pengguna/{$this->kepalaA->id}")->assertForbidden();
+        $this->getJson("/api/v1/pengguna/{$this->kepalaA->id}")->assertNotFound();
     }
 }

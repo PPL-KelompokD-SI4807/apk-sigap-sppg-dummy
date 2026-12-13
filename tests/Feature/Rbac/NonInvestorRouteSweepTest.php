@@ -280,7 +280,9 @@ class NonInvestorRouteSweepTest extends TestCase
             $label = sprintf('[%s%s] %s %s (%s)', $role->value, $unit ? ':'.$unit->value : '', $item['method'], $item['uri'], $item['name']);
 
             if ($item['allowed'] === false) {
-                $expectedDenied = str_starts_with($item['name'], 'api.v1.ai-drafts.') ? [403, 404] : [403];
+                $expectedDenied = match (true) {
+                    str_starts_with($item['name'], 'api.v1.ai-drafts.') => [403, 404], $item['name'] === 'api.v1.pengguna.show' => [404], default => [403]
+                };
                 $this->assertContains($status, $expectedDenied, "{$label} seharusnya ditolak (".implode('/', $expectedDenied)."), tetapi mendapat {$status}.");
             } else {
                 $this->assertNotContains($status, [403, 500], "{$label} seharusnya diizinkan melewati otorisasi, tetapi mendapat {$status}.");
@@ -300,7 +302,7 @@ class NonInvestorRouteSweepTest extends TestCase
             $this->masukPenuh($user);
 
             $this->getJson("/api/v1/pengguna/{$user->id}")->assertOk();
-            $this->getJson("/api/v1/pengguna/{$this->rekanA->id}")->assertForbidden();
+            $this->getJson("/api/v1/pengguna/{$this->rekanA->id}")->assertNotFound();
         }
 
         // 2. Relawan unit dapur boleh mengubah log produksi miliknya sendiri pada hari yang sama, dan ditolak keesokan harinya.
