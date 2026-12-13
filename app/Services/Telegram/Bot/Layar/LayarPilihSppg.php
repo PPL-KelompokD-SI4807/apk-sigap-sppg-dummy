@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram\Bot\Layar;
 
+use App\Models\Scopes\SppgScope;
 use App\Models\Sppg;
 use App\Models\User;
 use App\Services\Telegram\Bot\BotLayar;
@@ -56,9 +57,9 @@ final class LayarPilihSppg extends LayarModulDasar
     public function render(User $user, ?int $sppgId, KonteksLayar $konteks): BotLayar
     {
         if ($user->isAdmin()) {
-            $dasar = Sppg::query()->aktif();
+            $dasar = Sppg::query()->withoutGlobalScope(SppgScope::class)->aktif();
         } else {
-            $dasar = Sppg::query()->whereIn('id', app(SppgAktif::class)->milik($user) ?: [0]);
+            $dasar = Sppg::query()->withoutGlobalScope(SppgScope::class)->whereIn('id', app(SppgAktif::class)->milik($user) ?: [0]);
         }
 
         $halaman = min($konteks->halaman, $this->halamanMaks() - 1);
