@@ -208,7 +208,7 @@ class IsiDataUjiTest extends TestCase
         // sppg_id dilepas lewat query builder: sesi lama tetap dicabut seketika dan tercatat di audit.
         $this->assertSame(0, $akun->tokens()->count());
         $audit = DB::table('audit_logs')->where('event', 'auth.sesi_dicabut_otomatis')->where('auditable_id', $penguji->id)->sole();
-        $this->assertSame(['pemicu' => 'sppg_uji_dihapus', 'jumlah_token' => 1, 'kolom' => ['sppg_id']], json_decode($audit->new_values, true));
+        $this->assertSame(['pemicu' => 'sppg_uji_dihapus', 'jumlah_token' => 1, 'kolom' => ['sppg_id'], 'jenis' => ['web' => 0, 'miniapp' => 1]], json_decode($audit->new_values, true));
         // Akun SPPG lain tidak tersentuh.
         $this->assertSame(1, $lain->tokens()->count());
         $this->assertSame(0, DB::table('audit_logs')->where('event', 'auth.sesi_dicabut_otomatis')->where('auditable_id', $lain->id)->count());
