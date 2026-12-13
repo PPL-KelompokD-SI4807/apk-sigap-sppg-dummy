@@ -44,8 +44,12 @@ class PenggunaController extends ApiController
         return PenggunaResource::collection($this->paginate($query, $request));
     }
 
-    public function show(User $user): PenggunaResource
+    public function show(Request $request, User $user): PenggunaResource
     {
+        if (Rbac::isSelfOnly($request->user(), 'pengguna', 'R') && ! $user->is($request->user())) {
+            abort(404);
+        }
+
         $this->authorize('view', $user);
 
         return new PenggunaResource($user->load('sppg'));

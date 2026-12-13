@@ -143,7 +143,7 @@ class PenggunaTest extends MasterApiTestCase
 
         $this->getJson("/api/v1/pengguna/{$self->id}")->assertOk()->assertJsonPath('data.id', $self->id);
         // Rekan satu SPPG: ditolak (403), SPPG lain: tidak terlihat (404).
-        $this->getJson("/api/v1/pengguna/{$this->kepalaA->id}")->assertForbidden();
+        $this->getJson("/api/v1/pengguna/{$this->kepalaA->id}")->assertNotFound();
         $this->getJson("/api/v1/pengguna/{$this->kepalaB->id}")->assertNotFound();
     }
 

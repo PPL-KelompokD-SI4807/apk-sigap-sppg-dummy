@@ -82,14 +82,14 @@ class SppgTest extends MasterApiTestCase
 
         $this->getJson('/api/v1/sppg')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->sppgA);
         $this->getJson("/api/v1/sppg/{$this->sppgA}")->assertOk();
-        $this->getJson("/api/v1/sppg/{$this->sppgB}")->assertForbidden();
+        $this->getJson("/api/v1/sppg/{$this->sppgB}")->assertNotFound();
 
         $this->patchJson("/api/v1/sppg/{$this->sppgA}", ['kapasitas_porsi_harian' => 3200, 'status_operasional' => 'libur'])
             ->assertOk()
             ->assertJsonPath('data.kapasitas_porsi_harian', 3200)
             ->assertJsonPath('data.status_operasional', 'libur');
 
-        $this->patchJson("/api/v1/sppg/{$this->sppgB}", ['kapasitas_porsi_harian' => 1])->assertForbidden();
+        $this->patchJson("/api/v1/sppg/{$this->sppgB}", ['kapasitas_porsi_harian' => 1])->assertNotFound();
         $this->assertDatabaseHas('sppgs', ['id' => $this->sppgB, 'kapasitas_porsi_harian' => 3000]);
     }
 
@@ -134,7 +134,7 @@ class SppgTest extends MasterApiTestCase
         $this->as($actor);
         $this->getJson('/api/v1/sppg')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->sppgA);
         $this->getJson("/api/v1/sppg/{$this->sppgA}")->assertOk();
-        $this->getJson("/api/v1/sppg/{$this->sppgB}")->assertForbidden();
+        $this->getJson("/api/v1/sppg/{$this->sppgB}")->assertNotFound();
         $this->patchJson("/api/v1/sppg/{$this->sppgA}", ['nama' => 'X'])->assertForbidden();
         $this->postJson('/api/v1/sppg', [])->assertForbidden();
         $this->deleteJson("/api/v1/sppg/{$this->sppgA}")->assertForbidden();
