@@ -4,7 +4,9 @@ namespace App\Services\Auth;
 
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Log audit kejadian login R-03 (append-only, tabel audit_logs, auditable = akun yang login).
@@ -134,7 +136,7 @@ final class AuditAuth
             'new_values' => $konteks === [] ? null : $konteks,
             'ip' => $request?->ip(),
             'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 512) : null,
-            'sumber' => AuditLog::currentSource() ?? ($request ? 'web' : 'sistem'),
+            'sumber' => AuditLog::currentSource() ?? self::sumberDariRequest($request),
         ]);
         $log->save();
     }
@@ -143,5 +145,25 @@ final class AuditAuth
     public static function sidik(?string $deviceHash): ?string
     {
         return $deviceHash === null ? null : substr($deviceHash, 0, 8);
+    }
+
+    /** Tentukan sumber audit untuk konteks HTTP: 'web', 'miniapp', atau 'sistem' bila tanpa request. */
+    public static function sumberDariRequest(?Request $request): string
+    {
+        if ($request === null) {
+            return 'sistem';
+        }
+
+        if ($request->headers->get(SesiWeb::HEADER_KLIEN) === SesiWeb::NILAI_KLIEN || SesiWeb::jalurCookie($request) || $request->is('api/v1/web/*')) {
+            return SesiService::JENIS_WEB;
+        }
+
+        $token = $request->user()?->currentAccessToken();
+
+        if ($token instanceof PersonalAccessToken && SesiService::tokenWeb($token)) {
+            return SesiService::JENIS_WEB;
+        }
+
+        return SesiService::JENIS_MINIAPP;
     }
 }

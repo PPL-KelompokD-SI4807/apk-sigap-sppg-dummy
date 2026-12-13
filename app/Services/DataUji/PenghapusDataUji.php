@@ -4,6 +4,7 @@ namespace App\Services\DataUji;
 
 use App\Models\Sppg;
 use App\Models\User;
+use App\Services\Auth\SesiService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -111,10 +112,11 @@ final class PenghapusDataUji
                 // agar token lama tidak tetap berlaku tanpa SPPG (pencabutan seketika, R-03).
                 User::query()->withoutGlobalScopes()->withTrashed()->where('sppg_id', $id)->get()
                     ->each(function (User $u): void {
+                        $rincian = SesiService::ringkasanJenis($u->tokens());
                         $jumlah = $u->cabutSemuaSesi(alasan: 'sppg_uji_dihapus');
 
                         if ($jumlah > 0) {
-                            $u->catatPencabutanOtomatis('sppg_uji_dihapus', $jumlah, ['kolom' => ['sppg_id']]);
+                            $u->catatPencabutanOtomatis('sppg_uji_dihapus', $jumlah, ['kolom' => ['sppg_id'], 'jenis' => $rincian]);
                         }
                     });
                 DB::table('users')->where('sppg_id', $id)->update(['sppg_id' => null]);
