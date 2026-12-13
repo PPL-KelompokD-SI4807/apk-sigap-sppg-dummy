@@ -742,6 +742,7 @@ class SesiService
         $this->logout($pemilik, $token);
         AuditAuth::catat($pemilik, AuditAuth::SESI_DICABUT_AKUN_BERBEDA, [
             'perangkat_id' => $token->getAttribute('perangkat_tepercaya_id'),
+            'jenis' => self::jenis($token),
         ]);
 
         return true;
@@ -901,7 +902,24 @@ class SesiService
         return $token;
     }
 
+    /**
+     * Ringkasan jumlah sesi login penuh aktif berdasarkan jenis (web vs miniapp).
+     *
+     * @return array{web: int, miniapp: int}
+     */
+    public static function ringkasanJenis(Builder|Relation $query): array
+    {
+        $tokens = self::hanyaSesiLogin($query)->get(['id', 'name', 'abilities']);
+        $web = $tokens->filter(fn (PersonalAccessToken $t) => self::tokenWeb($t))->count();
+
+        return [
+            self::JENIS_WEB => $web,
+            self::JENIS_MINIAPP => $tokens->count() - $web,
+        ];
+    }
+
     /** Keluar dari semua perangkat (termasuk perangkat ini). Mengembalikan jumlah sesi penuh yang dicabut. */
+    /** Cabut semua sesi & perangkat tepercaya. Mengembalikan jumlah sesi login penuh yang dicabut. */
     public function keluarSemua(User $user, string $alasan = 'keluar_semua'): int
     {
         return DB::transaction(function () use ($user, $alasan): int {

@@ -278,8 +278,9 @@ class KredensialService
     /** Cabut semua sesi pengguna oleh Admin. Mengembalikan jumlah sesi login penuh yang dicabut. */
     public function cabutSesiOlehAdmin(User $admin, User $target): int
     {
+        $rincian = SesiService::ringkasanJenis($target->tokens());
         $jumlah = $this->sesi->keluarSemua($target, 'dicabut_admin');
-        AuditAuth::catat($target, AuditAuth::SESI_DICABUT_ADMIN, ['jumlah_sesi' => $jumlah], $admin);
+        AuditAuth::catat($target, AuditAuth::SESI_DICABUT_ADMIN, ['jumlah_sesi' => $jumlah, 'jenis' => $rincian], $admin);
 
         return $jumlah;
     }

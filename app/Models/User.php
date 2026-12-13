@@ -99,10 +99,11 @@ class User extends Authenticatable
             if ($user->wasChanged([...self::TOKEN_SENSITIVE, 'password'])) {
                 // Perubahan password sudah punya event audit sendiri (auth.password_*/reset_*).
                 $kolom = array_values(array_filter(self::TOKEN_SENSITIVE, fn (string $k) => $user->wasChanged($k)));
+                $rincian = SesiService::ringkasanJenis($user->tokens());
                 $jumlah = $user->cabutSemuaSesi(alasan: $kolom === [] ? 'password_berubah' : 'hak_akses_berubah');
 
                 if ($jumlah > 0 && $kolom !== []) {
-                    $user->catatPencabutanOtomatis('hak_akses_berubah', $jumlah, ['kolom' => $kolom]);
+                    $user->catatPencabutanOtomatis('hak_akses_berubah', $jumlah, ['kolom' => $kolom, 'jenis' => $rincian]);
                 }
             }
         });
@@ -110,20 +111,22 @@ class User extends Authenticatable
         // Dihapus lunak atau dipulihkan (daftar ulang lewat undangan): sesi lama dan tautan bot lama
         // tidak pernah berlaku lagi untuk akun ini.
         static::deleted(function (User $user): void {
+            $rincian = SesiService::ringkasanJenis($user->tokens());
             $jumlah = $user->cabutSemuaSesi(alasan: 'akun_dihapus');
             $user->cabutTautanBot();
 
             if ($jumlah > 0) {
-                $user->catatPencabutanOtomatis('akun_dihapus', $jumlah);
+                $user->catatPencabutanOtomatis('akun_dihapus', $jumlah, ['jenis' => $rincian]);
             }
         });
 
         static::restored(function (User $user): void {
+            $rincian = SesiService::ringkasanJenis($user->tokens());
             $jumlah = $user->cabutSemuaSesi(alasan: 'akun_dipulihkan');
             $user->cabutTautanBot();
 
             if ($jumlah > 0) {
-                $user->catatPencabutanOtomatis('akun_dipulihkan', $jumlah);
+                $user->catatPencabutanOtomatis('akun_dipulihkan', $jumlah, ['jenis' => $rincian]);
             }
         });
     }

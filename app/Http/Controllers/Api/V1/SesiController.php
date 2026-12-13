@@ -95,8 +95,9 @@ class SesiController extends ApiController
     public function keluarSemua(Request $request): JsonResponse
     {
         $user = $request->user();
+        $rincian = SesiService::ringkasanJenis($user->tokens());
         $jumlah = $this->sesi->keluarSemua($user);
-        AuditAuth::catat($user, AuditAuth::KELUAR_SEMUA, ['jumlah_sesi' => $jumlah]);
+        AuditAuth::catat($user, AuditAuth::KELUAR_SEMUA, ['jumlah_sesi' => $jumlah, 'jenis' => $rincian]);
 
         return response()->json([
             'message' => 'Berhasil keluar dari semua perangkat. Silakan masuk kembali.',
