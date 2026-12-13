@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Models\Scopes\SppgScope;
 use App\Models\Sppg;
 use App\Support\SppgAktif;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +22,7 @@ class SppgSayaController extends ApiController
     public function __invoke(Request $request, SppgAktif $sppgAktif): JsonResponse
     {
         $user = $request->user();
-        $query = Sppg::query()->orderBy('nama')->orderBy('id');
+        $query = Sppg::query()->withoutGlobalScope(SppgScope::class)->orderBy('nama')->orderBy('id');
 
         if ($user->isInvestor()) {
             $query->whereKey($sppgAktif->milik($user));

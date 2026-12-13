@@ -4,15 +4,27 @@ namespace App\Models;
 
 use App\Enums\StatusOperasional;
 use App\Models\Concerns\Auditable;
+use App\Models\Scopes\HasSppgColumn;
+use App\Models\Scopes\SppgScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Sppg extends Model
+class Sppg extends Model implements HasSppgColumn
 {
     use Auditable, HasFactory, Searchable, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new SppgScope);
+    }
+
+    public function sppgColumn(): string
+    {
+        return 'id';
+    }
 
     protected $table = 'sppgs';
 
