@@ -61,6 +61,25 @@ export function validasiCatatanSelisih(catatan, diterima, dikirim) {
   return '';
 }
 
+export const MAKS_TOTAL_MULTIPART_BYTES = 6 * 1024 * 1024; // batas total body nginx (6m) & PHP post_max_size (6M)
+export const OVERHEAD_MULTIPART_BYTES = 32 * 1024; // cadangan header multipart dan kolom teks
+export const MAKS_TOTAL_BERKAS_BUKTI_BYTES = MAKS_TOTAL_MULTIPART_BYTES - OVERHEAD_MULTIPART_BYTES;
+
+function formatUkuranMB(bytes) {
+  return `${(Number(bytes) / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+/** Validasi gabungan ukuran berkas foto serah terima + berita acara sebelum POST/PUT multipart dikirim. */
+export function validasiTotalUkuranBukti(foto, beritaAcara, maksBytes = MAKS_TOTAL_BERKAS_BUKTI_BYTES) {
+  const ukuranFoto = Number(foto?.size) || 0;
+  const ukuranBeritaAcara = Number(beritaAcara?.size) || 0;
+  const total = ukuranFoto + ukuranBeritaAcara;
+  if (ukuranFoto > 0 && ukuranBeritaAcara > 0 && total > maksBytes) {
+    return `Total ukuran foto serah terima dan berita acara (${formatUkuranMB(total)}) melebihi batas gabungan 6 MB. Perkecil atau ganti salah satu foto sebelum mengirim.`;
+  }
+  return '';
+}
+
 /**
  * Skema form. jadwalSel = {cur} menyimpan jadwal terpilih (diisi kolom kustom `jadwal_distribusi_id` di index.js).
  * Kolom kustom (jadwal, porsi dikirim, waktu tiba, lokasi) dipasang oleh pemanggil lewat `custom`.
@@ -77,7 +96,7 @@ export function buktiFields({ mode, jadwalSel, custom = {} }) {
     { name: 'catatan_selisih', label: 'Catatan selisih', type: 'textarea', maxlength: 1000, help: 'Wajib bila porsi diterima kurang dari porsi dikirim.', validate: (v, all) => validasiCatatanSelisih(v, all.porsi_diterima, dikirim()) },
     { name: 'catatan', label: 'Catatan', type: 'textarea', maxlength: 2000, placeholder: 'Opsional' },
     custom.waktuTiba,
-    { name: 'berita_acara', label: 'Foto berita acara (opsional)', type: 'photo', photoLabel: 'berita acara' },
+    { name: 'berita_acara', label: 'Foto berita acara (opsional)', type: 'photo', photoLabel: 'berita acara', help: 'Opsional. Gabungan foto serah terima dan berita acara maksimal 6 MB.', validate: (v, all) => validasiTotalUkuranBukti(all?.foto, v) },
     ...(mode === 'create' ? [custom.lokasi] : []),
   ].filter(Boolean);
 }
