@@ -329,6 +329,14 @@ test('skema bukti: foto wajib saat baru, opsional saat ubah; payload multipart',
   assert.match(porsi.validate(241), /melebihi/);
   assert.match(baru.find((f) => f.name === 'catatan_selisih').validate('', { porsi_diterima: 200 }), /wajib/);
   assert.match(baru.find((f) => f.name === 'nama_pic').validate('Ibu 081234567890'), /NIK/);
+  // validator gabungan ukuran multipart (foto + berita acara <= 6 MiB)
+  const beritaAcaraField = baru.find((f) => f.name === 'berita_acara');
+  const mb = (n) => ({ size: Math.round(n * 1024 * 1024) });
+  assert.equal(bukti.validasiTotalUkuranBukti(mb(4.5), null), '');
+  assert.equal(bukti.validasiTotalUkuranBukti(mb(3.0), mb(2.8)), '');
+  assert.match(bukti.validasiTotalUkuranBukti(mb(3.5), mb(3.0)), /melebihi batas gabungan 6 MB/);
+  assert.match(beritaAcaraField.validate(mb(3.0), { foto: mb(3.5) }), /melebihi batas gabungan 6 MB/);
+  assert.equal(beritaAcaraField.validate(mb(2.5), { foto: mb(3.0) }), '');
 
   const foto = new Blob(['x'], { type: 'image/jpeg' });
   const p = bukti.buktiPayload({ jadwal_distribusi_id: '31', porsi_diterima: '238', nama_pic: ' Ibu Contoh ', catatan_selisih: '2 tumpah', catatan: '', no_berita_acara: null, foto, lokasi: { latitude: -6.2, longitude: 106.8 }, waktu_tiba: 'x' }, { mode: 'create' });
