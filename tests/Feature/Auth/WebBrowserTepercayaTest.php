@@ -705,4 +705,21 @@ class WebBrowserTepercayaTest extends TestCase
         $this->withToken($mini)->getJson('/api/v1/auth/me')->assertOk();
         $this->assertSame('miniapp', AuditLog::query()->withoutGlobalScopes()->where('event', AuditAuth::SESI_DIPERPANJANG)->latest('id')->first()->new_values['jenis']);
     }
+
+    public function test_audit_sumber_dan_jenis_pencabutan_sesi(): void
+    {
+        $sesi = app(SesiService::class);
+        $web = $sesi->terbitkanWeb($this->siti, 'Firefox')['cookie']->getValue();
+        $mini = $this->beriSesiPenuh($this->siti, 'perangkat-1-aaaaaaaaaaaaaaaaaaaaaaaa');
+
+        $tokenMini = PersonalAccessToken::findToken($mini);
+        $this->assertSame('miniapp', SesiService::jenis($tokenMini));
+
+        $this->api('POST', '/api/v1/auth/keluar-semua', $web)->assertOk();
+        $logKeluar = AuditLog::query()->withoutGlobalScopes()->where('event', AuditAuth::KELUAR_SEMUA)->latest('id')->first();
+        $this->assertSame('web', $logKeluar->sumber);
+        $this->assertSame(['web' => 1, 'miniapp' => 1], $logKeluar->new_values['jenis']);
+
+        $this->assertSame('sistem', AuditAuth::sumberDariRequest(null));
+    }
 }

@@ -918,7 +918,6 @@ class SesiService
         ];
     }
 
-    /** Keluar dari semua perangkat (termasuk perangkat ini). Mengembalikan jumlah sesi penuh yang dicabut. */
     /** Cabut semua sesi & perangkat tepercaya. Mengembalikan jumlah sesi login penuh yang dicabut. */
     public function keluarSemua(User $user, string $alasan = 'keluar_semua'): int
     {

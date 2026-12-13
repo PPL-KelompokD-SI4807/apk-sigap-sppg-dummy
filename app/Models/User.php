@@ -8,6 +8,7 @@ use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
 use App\Services\Auth\AuditAuth;
 use App\Services\Auth\BrowserTepercayaService;
+use App\Services\Auth\SesiService;
 use App\Support\SppgAktif;
 use App\Support\Telepon;
 use Database\Factories\UserFactory;
