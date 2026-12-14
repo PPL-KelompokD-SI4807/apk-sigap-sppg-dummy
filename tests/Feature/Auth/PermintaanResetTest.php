@@ -303,4 +303,21 @@ class PermintaanResetTest extends TestCase
 
         $this->kirim($this->praLogin($baru), '/api/v1/auth/lupa-password')->assertStatus(409)->assertJsonPath('alasan', 'perlu_aktivasi');
     }
+
+    public function test_keputusan_kedua_pada_permintaan_yang_sudah_disetujui_ditolak_409(): void
+    {
+        $this->minta($this->siti);
+        $permintaan = PermintaanResetPassword::query()->sole();
+        $id = $permintaan->id;
+
+        $this->kirim($this->adminPenuh(), "/api/v1/pengguna/permintaan-reset/{$id}/setujui")->assertOk();
+
+        // Disetujui dua kali dan ditolak sesudah disetujui: keduanya 409 dan status tetap disetujui.
+        $this->kirim($this->adminPenuh(), "/api/v1/pengguna/permintaan-reset/{$id}/setujui")
+            ->assertStatus(409)->assertJsonPath('alasan', 'permintaan_tidak_aktif');
+        $this->kirim($this->adminPenuh(), "/api/v1/pengguna/permintaan-reset/{$id}/tolak")
+            ->assertStatus(409)->assertJsonPath('alasan', 'permintaan_tidak_aktif');
+
+        $this->assertSame('disetujui', $permintaan->fresh()->status->value);
+    }
 }
