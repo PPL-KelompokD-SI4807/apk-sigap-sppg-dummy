@@ -125,9 +125,14 @@ class BotCallbackHandler
             return;
         }
 
+        $this->prosesAksi($id, $query['data'] ?? null, $fromId, $chatId, $messageId);
+    }
+
+    private function prosesAksi(?string $id, mixed $data, int $fromId, int $chatId, ?int $messageId): void
+    {
         // 2-3. MAC + baris + ikatan + pengguna dimuat ulang. Semua kegagalan dijawab seragam (tanpa oracle).
         $user = $this->cariUser($fromId);
-        $aksi = $this->aksi->temukan($query['data'] ?? null, $fromId);
+        $aksi = $this->aksi->temukan($data, $fromId);
 
         if ($aksi === null || $user === null || ! $user->canAuthenticate() || ! $this->aksi->berlaku($aksi, $fromId, $chatId, $user)) {
             RateLimiter::hit('tg:cbgagal:'.$fromId, 60);

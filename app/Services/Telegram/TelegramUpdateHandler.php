@@ -122,6 +122,11 @@ class TelegramUpdateHandler
             return;
         }
 
+        $this->pesanPengguna($update, $user, $chatId, $message, $text);
+    }
+
+    private function pesanPengguna(TelegramUpdate $update, User $user, int $chatId, array $message, ?string $text): void
+    {
         $perintah = $text !== null && preg_match('/^\/(menu|batal|'.self::polaPintasan().')(?:@[A-Za-z0-9_]+)?$/i', $text, $pm) === 1 ? strtolower($pm[1]) : null;
         $untukAi = $text !== null || isset($message['photo']) || isset($message['voice']);
 

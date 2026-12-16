@@ -46,6 +46,7 @@ use App\Models\StandarGizi;
 use App\Models\TitikLayanan;
 use App\Models\User;
 use App\Services\Persetujuan\BiayaMenuService;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -150,19 +151,19 @@ class DemoSeeder extends Seeder
     }
 
     /** @param  array<string, mixed>  $p */
-    private function buatSppg(int $no, array $p): void
+    private function buatSppg(int $nomor, array $p): void
     {
         $sppg = Sppg::create([
             'kode' => $p['kode'],
             'nama' => $p['nama'],
             'alamat' => $p['alamat'],
             'mitra_yayasan' => $p['yayasan'],
-            'telepon' => sprintf('0812-0000-%02d00', $no),
+            'telepon' => sprintf('0812-0000-%02d00', $nomor),
             'kapasitas_porsi_harian' => $p['kapasitas'],
             'status_operasional' => 'aktif',
         ]);
 
-        $users = $this->buatPengguna($sppg, $no);
+        $users = $this->buatPengguna($sppg, $nomor);
         $titik = $this->buatTitikLayanan($sppg, $p['sasaran'], $users);
         $this->buatPenerima($sppg, $titik);
         $pemasoks = $this->buatPemasok($sppg);
@@ -179,9 +180,9 @@ class DemoSeeder extends Seeder
     /**
      * @return array<string, User>
      */
-    private function buatPengguna(Sppg $sppg, int $no): array
+    private function buatPengguna(Sppg $sppg, int $nomor): array
     {
-        $dasar = 9_000_000_000 + $no * 100;
+        $dasar = 9_000_000_000 + $nomor * 100;
         $definisi = [
             'admin' => ['Admin SPPG', Role::Admin, null],
             'kepala_sppg' => ['Kepala SPPG', Role::KepalaSppg, null],
@@ -198,9 +199,9 @@ class DemoSeeder extends Seeder
             $users[$kunci] = User::factory()->role($role, $unit)->create([
                 'sppg_id' => $sppg->id,
                 'telegram_id' => $dasar + $urut,
-                'telegram_username' => "demo_{$kunci}_{$no}",
-                'name' => "{$label} {$no} (Demo)",
-                'phone' => sprintf('0812-0000-%d%02d', $no, $urut),
+                'telegram_username' => "demo_{$kunci}_{$nomor}",
+                'name' => "{$label} {$nomor} (Demo)",
+                'phone' => sprintf('0812-0000-%d%02d', $nomor, $urut),
             ]);
             $urut++;
         }
@@ -244,8 +245,8 @@ class DemoSeeder extends Seeder
     /** @param  list<TitikLayanan>  $titik */
     private function buatPenerima(Sppg $sppg, array $titik): void
     {
-        foreach ($titik as $t) {
-            $kelompok = match ($t->jenis) {
+        foreach ($titik as $layanan) {
+            $kelompok = match ($layanan->jenis) {
                 JenisTitikLayanan::Paud => KelompokSasaran::Balita,
                 JenisTitikLayanan::Posyandu => KelompokSasaran::IbuHamil,
                 default => KelompokSasaran::Siswa,
@@ -253,7 +254,7 @@ class DemoSeeder extends Seeder
 
             PenerimaManfaat::factory()->count(5)->create([
                 'sppg_id' => $sppg->id,
-                'titik_layanan_id' => $t->id,
+                'titik_layanan_id' => $layanan->id,
                 'kelompok_sasaran' => $kelompok,
             ]);
         }
@@ -270,11 +271,11 @@ class DemoSeeder extends Seeder
             ['Koperasi Desa Sejahtera (Demo)', JenisPemasok::Koperasi, 'Beras dan minyak goreng'],
         ];
 
-        return array_map(fn ($d, $i) => Pemasok::factory()->create([
+        return array_map(fn ($dataPemasok, $i) => Pemasok::factory()->create([
             'sppg_id' => $sppg->id,
-            'nama' => $d[0],
-            'jenis' => $d[1],
-            'jenis_bahan' => $d[2],
+            'nama' => $dataPemasok[0],
+            'jenis' => $dataPemasok[1],
+            'jenis_bahan' => $dataPemasok[2],
             'kontak' => sprintf('0812-0000-8%03d', ($sppg->id * 10) + $i),
         ]), $daftar, array_keys($daftar));
     }
@@ -347,15 +348,15 @@ class DemoSeeder extends Seeder
             [KelompokSasaran::IbuHamil, [600, 800], [22, 32], [18, 28], [85, 110], [8, 14]],
         ];
 
-        foreach ($rentang as [$kelompok, $e, $p, $l, $k, $s]) {
+        foreach ($rentang as [$kelompok, $energi, $protein, $lemak, $karbohidrat, $serat]) {
             StandarGizi::factory()->create([
                 'sppg_id' => $sppg->id,
                 'kelompok_sasaran' => $kelompok,
-                'energi_min' => $e[0], 'energi_max' => $e[1],
-                'protein_min' => $p[0], 'protein_max' => $p[1],
-                'lemak_min' => $l[0], 'lemak_max' => $l[1],
-                'karbohidrat_min' => $k[0], 'karbohidrat_max' => $k[1],
-                'serat_min' => $s[0], 'serat_max' => $s[1],
+                'energi_min' => $energi[0], 'energi_max' => $energi[1],
+                'protein_min' => $protein[0], 'protein_max' => $protein[1],
+                'lemak_min' => $lemak[0], 'lemak_max' => $lemak[1],
+                'karbohidrat_min' => $karbohidrat[0], 'karbohidrat_max' => $karbohidrat[1],
+                'serat_min' => $serat[0], 'serat_max' => $serat[1],
             ]);
         }
     }
@@ -526,34 +527,20 @@ class DemoSeeder extends Seeder
                 ]);
 
                 $hasilMutu = $hariIniFlag ? $p['mutu_hari_ini'] : HasilMutu::Layak;
-                PemeriksaanMutu::factory()->create([
-                    'sppg_id' => $sppg->id,
-                    'jadwal_produksi_id' => $jadwal->id,
-                    'pemeriksa_id' => $users['ahli_gizi']->id,
-                    'waktu_pemeriksaan' => $tanggal->copy()->setTime(8, 30),
-                    'hasil' => $hasilMutu,
-                    ...($hasilMutu === HasilMutu::TidakLayak ? [
-                        'suhu_makanan_c' => 45.0,
-                        'aroma_baik' => false,
-                        'organoleptik_baik' => false,
-                        'catatan_organoleptik' => 'Aroma kurang segar (data demo)',
-                        'tindakan_korektif' => 'Masak ulang lauk dan periksa ulang',
-                    ] : []),
-                ]);
+                $this->catatMutu($jadwal, $users['ahli_gizi'], $tanggal, $hasilMutu);
             }
 
-            foreach ($titik as $i => $t) {
-                $berangkat = $lampau || ($hariIniFlag && $hasilMutu === HasilMutu::Layak);
-                $status = match (true) {
-                    $lampau => StatusJadwalDistribusi::Diterima,
-                    $hariIniFlag && $hasilMutu === HasilMutu::Layak => StatusJadwalDistribusi::Siap,
-                    default => StatusJadwalDistribusi::Menunggu,
-                };
+            $status = match (true) {
+                $lampau => StatusJadwalDistribusi::Diterima,
+                $hariIniFlag && $hasilMutu === HasilMutu::Layak => StatusJadwalDistribusi::Siap,
+                default => StatusJadwalDistribusi::Menunggu,
+            };
 
+            foreach ($titik as $i => $layanan) {
                 $dist = JadwalDistribusi::factory()->create([
                     'sppg_id' => $sppg->id,
                     'jadwal_produksi_id' => $jadwal->id,
-                    'titik_layanan_id' => $t->id,
+                    'titik_layanan_id' => $layanan->id,
                     'armada_id' => $armadas[$i % 2]->id,
                     'pengemudi_id' => $pengemudis[$i % 2]->id,
                     'petugas_id' => $users['relawan_distribusi']->id,
@@ -574,15 +561,15 @@ class DemoSeeder extends Seeder
                         'waktu_tiba' => $tanggal->copy()->setTime(9, 20 + $i * 10)->addMinutes($terlambat ? 70 : 0),
                         'waktu_ambil_foto' => $tanggal->copy()->setTime(9, 25 + $i * 10),
                         'porsi_diterima' => $p['sasaran'][$i],
-                        'nama_pic' => $t->pic_nama,
+                        'nama_pic' => $layanan->pic_nama,
                         'no_berita_acara' => sprintf('BA-%d-%s-%d', $sppg->id, $tanggal->format('md'), $i + 1),
                         'terlambat' => $terlambat,
                         'menit_keterlambatan' => $terlambat ? 70 : null,
                     ]);
                 }
 
-                if ($berangkat && ($i < 2)) {
-                    $this->buatNotifikasi($sppg, $dist, $t, $users['relawan_distribusi'], $tanggal, $i);
+                if ($status !== StatusJadwalDistribusi::Menunggu && $i < 2) {
+                    $this->buatNotifikasi($sppg, $dist, $layanan, $users['relawan_distribusi'], $tanggal, $i);
                 }
 
                 if ($offset === -1 && $i === 0) {
@@ -615,6 +602,24 @@ class DemoSeeder extends Seeder
         }
 
         $this->buatKeluhan($sppg, $users, $titik, $jadwalHariIni, $distribusiKemarin?->jadwalProduksi);
+    }
+
+    private function catatMutu(JadwalProduksi $jadwal, User $pemeriksa, CarbonInterface $tanggal, HasilMutu $hasilMutu): void
+    {
+        PemeriksaanMutu::factory()->create([
+            'sppg_id' => $jadwal->sppg_id,
+            'jadwal_produksi_id' => $jadwal->id,
+            'pemeriksa_id' => $pemeriksa->id,
+            'waktu_pemeriksaan' => $tanggal->copy()->setTime(8, 30),
+            'hasil' => $hasilMutu,
+            ...($hasilMutu === HasilMutu::TidakLayak ? [
+                'suhu_makanan_c' => 45.0,
+                'aroma_baik' => false,
+                'organoleptik_baik' => false,
+                'catatan_organoleptik' => 'Aroma kurang segar (data demo)',
+                'tindakan_korektif' => 'Masak ulang lauk dan periksa ulang',
+            ] : []),
+        ]);
     }
 
     private function buatNotifikasi(Sppg $sppg, JadwalDistribusi $dist, TitikLayanan $titik, User $pemicu, $tanggal, int $i): void
