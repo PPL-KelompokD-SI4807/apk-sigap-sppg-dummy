@@ -86,6 +86,13 @@ final class RecordPresenter
     ];
 
     /**
+     * Pengganti \d pada pola penyamaran NIK/HP: \d (dengan /u) hanya mencocokkan digit kategori Nd (ASCII,
+     * fullwidth, Arab-Indik, dst.). Karakter berikut tampak sebagai angka tetapi bukan Nd sehingga lolos tanpa
+     * ini: superskrip/subskrip, angka berlingkar (1-20), berkurung, bertitik, dan angka dingbat.
+     */
+    private const ANGKA = '[\d\x{00B2}\x{00B3}\x{00B9}\x{2070}\x{2074}-\x{2079}\x{2080}-\x{2089}\x{2460}-\x{249B}\x{24EA}\x{24F5}-\x{24FF}\x{2776}-\x{2793}]';
+
+    /**
      * Nominal rupiah berformat ribuan yang tetap utuh pada teks bebas, mis. "Rp 1.500.000" atau "Rp150.000": awalan
      * "Rp", digit ASCII [0-9] saja (bukan \d, yang dengan /u juga cocok dengan digit fullwidth/Arab-Indik), digit
      * pertama bukan 0, lalu 1-2 kelompok ".ddd" dengan total 4-8 digit (Rp 1.000 s.d. Rp 99.999.999), tidak
@@ -355,9 +362,9 @@ final class RecordPresenter
         // "Posyandu Melati 17-08-1945". Ini aman (hanya menyamarkan lebih banyak, tidak membocorkan); alamat
         // yang ditulis dengan pemisah kata/koma, mis. "No. 12 RT 03/RW 05, Kel. X, 40115", tetap utuh.
         $samarkan = fn (array $m): string => ($m['rp'] ?? '') !== '' ? $m[0] : self::REDACTED;
-        $teks = $teks === null ? null : preg_replace_callback('/(?<rp>'.self::RUPIAH.')|[+\x{FF0B}]?\d(?:[\s.\x{FF0E}\p{Pd}]?\d){5,}/u', $samarkan, $teks);
+        $teks = $teks === null ? null : preg_replace_callback('/(?<rp>'.self::RUPIAH.')|[+\x{FF0B}]?'.self::ANGKA.'(?:[\s.\x{FF0E}\p{Pd}]?'.self::ANGKA.'){5,}/u', $samarkan, $teks);
 
-        return $teks === null ? null : preg_replace_callback('/(?<rp>'.self::RUPIAH.')|[+\x{FF0B}]?\d(?:\s?[.\x{FF0E}\p{Pd}]?\s?\d){9,}/u', $samarkan, $teks);
+        return $teks === null ? null : preg_replace_callback('/(?<rp>'.self::RUPIAH.')|[+\x{FF0B}]?'.self::ANGKA.'(?:\s?[.\x{FF0E}\p{Pd}]?\s?'.self::ANGKA.'){9,}/u', $samarkan, $teks);
     }
 
     /** Teks aman: tanpa karakter kontrol/tak terlihat & penanda blok data palsu, spasi dirapikan, dipotong. */
