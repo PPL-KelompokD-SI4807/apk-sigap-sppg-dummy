@@ -121,7 +121,7 @@ class PraprosesFotoChat
             imagedestroy($kecil);
 
             if ($jpeg !== '' && 4 * (int) ceil(strlen($jpeg) / 3) <= $batas) {
-                return new FotoSiap(base64_encode($jpeg), $mime, $ukuranAsli, strlen($jpeg), $lebar, $tinggi, $kualitas);
+                return new FotoSiap(['base64' => base64_encode($jpeg), 'mimeAsli' => $mime, 'ukuranAsli' => $ukuranAsli, 'ukuranHasil' => strlen($jpeg), 'lebar' => $lebar, 'tinggi' => $tinggi, 'kualitas' => $kualitas]);
             }
         }
 

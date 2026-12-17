@@ -402,7 +402,7 @@ class LaporanBgnPdfTest extends LaporanBgnTestCase
 
     private function jobUntuk($user, string $jenis, string $awal, string $akhir, ?int $sppgId = null): KirimPdfLaporanBgn
     {
-        return new KirimPdfLaporanBgn((int) $user->id, (int) $user->telegram_id, $jenis, $sppgId ?? $this->sppgA, $awal, $akhir);
+        return new KirimPdfLaporanBgn(['userId' => (int) $user->id, 'chatId' => (int) $user->telegram_id, 'jenis' => $jenis, 'sppgId' => $sppgId ?? $this->sppgA, 'awal' => $awal, 'akhir' => $akhir]);
     }
 
     private function sisaBerkasKerja(): int
@@ -445,7 +445,7 @@ class LaporanBgnPdfTest extends LaporanBgnTestCase
         // Lintas SPPG.
         $this->jalankanJob($this->jobUntuk($this->kepalaB, 'harian', '2026-11-02', '2026-11-02', $this->sppgA));
         // chat id tidak cocok dengan telegram_id pengguna saat ini.
-        $this->jalankanJob(new KirimPdfLaporanBgn((int) $this->akuntanA->id, 999, 'harian', $this->sppgA, '2026-11-02', '2026-11-02'));
+        $this->jalankanJob(new KirimPdfLaporanBgn(['userId' => (int) $this->akuntanA->id, 'chatId' => 999, 'jenis' => 'harian', 'sppgId' => $this->sppgA, 'awal' => '2026-11-02', 'akhir' => '2026-11-02']));
         // Pengguna dinonaktifkan.
         DB::table('users')->where('id', $this->kepalaA->id)->update(['is_active' => false]);
         $this->jalankanJob($this->jobUntuk($this->kepalaA->refresh(), 'harian', '2026-11-02', '2026-11-02'));

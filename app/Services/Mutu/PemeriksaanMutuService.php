@@ -315,15 +315,15 @@ class PemeriksaanMutuService
             ->where('jadwal_produksi_id', $pemeriksaan->jadwal_produksi_id)
             ->whereIn('status', [StatusJadwalDistribusi::Menunggu->value, StatusJadwalDistribusi::Siap->value])->count();
 
-        Event::dispatch(new MutuTidakLayak(
-            (int) $pemeriksaan->sppg_id,
-            (int) $pemeriksaan->id,
-            (int) $pemeriksaan->jadwal_produksi_id,
-            $jadwal?->tanggal_produksi?->toDateString() ?? '',
-            (string) ($jadwal?->menu?->nama_menu ?? ''),
-            $pemeriksaan->pemeriksa_id === null ? null : (int) $pemeriksaan->pemeriksa_id,
-            $pemeriksaan->tindakan_korektif,
-            $ditahan,
-        ));
+        Event::dispatch(new MutuTidakLayak([
+            'sppgId' => (int) $pemeriksaan->sppg_id,
+            'pemeriksaanMutuId' => (int) $pemeriksaan->id,
+            'jadwalProduksiId' => (int) $pemeriksaan->jadwal_produksi_id,
+            'tanggalProduksi' => $jadwal?->tanggal_produksi?->toDateString() ?? '',
+            'namaMenu' => (string) ($jadwal?->menu?->nama_menu ?? ''),
+            'pemeriksaId' => $pemeriksaan->pemeriksa_id === null ? null : (int) $pemeriksaan->pemeriksa_id,
+            'tindakanKorektif' => $pemeriksaan->tindakan_korektif,
+            'jumlahDistribusiDitahan' => $ditahan,
+        ]));
     }
 }

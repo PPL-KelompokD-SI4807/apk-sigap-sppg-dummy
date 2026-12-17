@@ -222,11 +222,15 @@ class StockService
                     $kedaluwarsa = $bahan->kedaluwarsa_terdekat->toDateString();
 
                     if (Cache::add("gudang:kedaluwarsa:{$bahan->id}:{$kedaluwarsa}:{$tanggal}", true, $ttl)) {
-                        Event::dispatch(new BahanAkanKedaluwarsa(
-                            (int) $bahan->sppg_id, (int) $bahan->id, $bahan->nama, $bahan->satuan,
-                            (string) $bahan->stok, $kedaluwarsa,
-                            (int) $sekarang->copy()->startOfDay()->diffInDays($bahan->kedaluwarsa_terdekat->copy()->startOfDay(), false),
-                        ));
+                        Event::dispatch(new BahanAkanKedaluwarsa([
+                            'sppgId' => (int) $bahan->sppg_id,
+                            'bahanBakuId' => (int) $bahan->id,
+                            'nama' => $bahan->nama,
+                            'satuan' => $bahan->satuan,
+                            'stok' => (string) $bahan->stok,
+                            'tanggalKedaluwarsa' => $kedaluwarsa,
+                            'sisaHari' => (int) $sekarang->copy()->startOfDay()->diffInDays($bahan->kedaluwarsa_terdekat->copy()->startOfDay(), false),
+                        ]));
                         $hasil['kedaluwarsa']++;
                     }
                 }

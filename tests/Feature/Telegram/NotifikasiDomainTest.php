@@ -101,7 +101,7 @@ class NotifikasiDomainTest extends MasterApiTestCase
 
     public function test_mutu_tidak_layak_ke_kepala_dan_ahli_gizi(): void
     {
-        event(new MutuTidakLayak($this->sppgA, 5, 7, '2026-11-02', 'Nasi Ayam Suwir', $this->ahliGiziA->id, 'Masak ulang', 2));
+        event(new MutuTidakLayak(['sppgId' => $this->sppgA, 'pemeriksaanMutuId' => 5, 'jadwalProduksiId' => 7, 'tanggalProduksi' => '2026-11-02', 'namaMenu' => 'Nasi Ayam Suwir', 'pemeriksaId' => $this->ahliGiziA->id, 'tindakanKorektif' => 'Masak ulang', 'jumlahDistribusiDitahan' => 2]));
 
         $this->assertSame($this->chats([$this->kepalaA, $this->ahliGiziA]), $this->recipients());
         $text = $this->telegramCalls('sendMessage')->first()['text'];
@@ -111,13 +111,13 @@ class NotifikasiDomainTest extends MasterApiTestCase
 
     public function test_keluhan_kritis_ke_kepala_dan_ahli_gizi_atau_admin_bila_tidak_ada_penerima(): void
     {
-        event(new KeluhanKritis(1, $this->sppgA, 'makanan_basi', 'kritis', null, 'SDN 1 Fiktif', null, 'Nasi berbau basi', now()->toIso8601String()));
+        event(new KeluhanKritis(['id' => 1, 'sppgId' => $this->sppgA, 'kategori' => 'makanan_basi', 'prioritas' => 'kritis', 'titikLayananId' => null, 'titikLayananNama' => 'SDN 1 Fiktif', 'jadwalProduksiId' => null, 'deskripsi' => 'Nasi berbau basi', 'dieskalasiPada' => now()->toIso8601String()]));
         $this->assertSame($this->chats([$this->kepalaA, $this->ahliGiziA]), $this->recipients());
         $this->assertStringContainsString('Makanan Basi', $this->telegramCalls('sendMessage')->first()['text']);
 
         $this->fakeTelegram();
         $sppgKosong = $this->createSppg('SPPG Kosong');
-        event(new KeluhanKritis(2, $sppgKosong, 'gejala_sakit', 'kritis', null, null, null, 'Siswa mual', now()->toIso8601String()));
+        event(new KeluhanKritis(['id' => 2, 'sppgId' => $sppgKosong, 'kategori' => 'gejala_sakit', 'prioritas' => 'kritis', 'titikLayananId' => null, 'titikLayananNama' => null, 'jadwalProduksiId' => null, 'deskripsi' => 'Siswa mual', 'dieskalasiPada' => now()->toIso8601String()]));
         $this->assertSame($this->chats([$this->admin]), $this->recipients());
     }
 
@@ -229,10 +229,10 @@ class NotifikasiDomainTest extends MasterApiTestCase
 
     public function test_bukti_distribusi_dan_distribusi_terlambat_ke_kepala(): void
     {
-        $args = [9, $this->sppgA, 3, 4, 'SDN 4 Fiktif', 240, 238, 'Bu Ani', '2026-11-02T10:45:00+07:00', '2026-11-02T10:00:00+07:00', true, 45, $this->relawanA->id];
+        $args = ['id' => 9, 'sppgId' => $this->sppgA, 'jadwalDistribusiId' => 3, 'titikLayananId' => 4, 'titikLayananNama' => 'SDN 4 Fiktif', 'porsiDikirim' => 240, 'porsiDiterima' => 238, 'namaPic' => 'Bu Ani', 'waktuTiba' => '2026-11-02T10:45:00+07:00', 'acuanTiba' => '2026-11-02T10:00:00+07:00', 'terlambat' => true, 'menitKeterlambatan' => 45, 'dicatatOleh' => $this->relawanA->id];
 
-        event(new BuktiDistribusiDicatat(...$args));
-        event(new DistribusiTerlambat(...$args));
+        event(new BuktiDistribusiDicatat($args));
+        event(new DistribusiTerlambat($args));
 
         $this->assertSame($this->chats([$this->kepalaA, $this->kepalaA]), $this->recipients());
         [$dicatat, $terlambat] = $this->telegramCalls('sendMessage')->pluck('text')->all();

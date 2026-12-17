@@ -94,10 +94,15 @@ class LaporanBgnController extends ApiController
         $penandatangan = ['akuntan_id' => $data['akuntan_id'] ?? null, 'kepala_sppg_id' => $data['kepala_sppg_id'] ?? null];
         $this->pdf->validasiPenandatangan($sppg, $penandatangan);
 
-        KirimPdfLaporanBgn::dispatch(
-            (int) $user->getKey(), (int) $user->telegram_id, $jenis->value, $sppgId,
-            $awal->toDateString(), $akhir->toDateString(), $penandatangan,
-        );
+        KirimPdfLaporanBgn::dispatch([
+            'userId' => (int) $user->getKey(),
+            'chatId' => (int) $user->telegram_id,
+            'jenis' => $jenis->value,
+            'sppgId' => $sppgId,
+            'awal' => $awal->toDateString(),
+            'akhir' => $akhir->toDateString(),
+            'penandatangan' => $penandatangan,
+        ]);
 
         $nomor = $jenis->bernomor() ? $this->penomoran->baca($sppg, $jenis, $awal, $akhir)?->nomor : null;
 
