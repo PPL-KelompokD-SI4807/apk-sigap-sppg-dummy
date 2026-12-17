@@ -61,6 +61,6 @@ final class LayarAgregatPenerima extends LayarModulDasar
 
         $isi[] = '<i>'.self::e("Jumlah kurang dari {$d['penyamaran']['ambang_k']} disamarkan ({$penanda}) untuk melindungi privasi anak.").'</i>';
 
-        return $this->susun($user, $sppgId, $konteks, $isi);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi);
     }
 }

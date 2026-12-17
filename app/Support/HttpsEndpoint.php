@@ -11,21 +11,35 @@ final class HttpsEndpoint
 {
     public static function valid(mixed $url): bool
     {
-        if (! is_string($url) || $url === '' || strlen($url) > 2048 || preg_match('/[\s\x00-\x1F\x7F\\\\]/', $url) === 1) {
+        if (! self::bentukDasarValid($url)) {
             return false;
         }
 
         $parts = parse_url($url);
 
-        if (! is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+        return is_array($parts) && self::komponenValid($url, $parts);
+    }
+
+    /** String non-kosong, panjang wajar, tanpa spasi/karakter kontrol/backslash. */
+    private static function bentukDasarValid(mixed $url): bool
+    {
+        return is_string($url) && $url !== '' && strlen($url) <= 2048
+            && preg_match('/[\s\x00-\x1F\x7F\\\\]/', $url) !== 1;
+    }
+
+    /** Skema https, host ada, tanpa userinfo/query/fragmen. */
+    private static function komponenValid(string $url, array $parts): bool
+    {
+        if (strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || ($parts['host'] ?? '') === '') {
             return false;
         }
 
-        if (($parts['host'] ?? '') === '' || isset($parts['user']) || isset($parts['pass'])
-            || isset($parts['query']) || isset($parts['fragment']) || strpbrk($url, '@?#') !== false) {
-            return false;
+        foreach (['user', 'pass', 'query', 'fragment'] as $komponen) {
+            if (isset($parts[$komponen])) {
+                return false;
+            }
         }
 
-        return true;
+        return strpbrk($url, '@?#') === false;
     }
 }

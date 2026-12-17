@@ -34,18 +34,9 @@ class AiDraftResource extends JsonResource
         /** @var AiDraft $draft */
         $draft = $this->resource;
         // Pilihan tertunda internal (hanya ID kandidat) tidak disajikan mentah; lihat `pilihan_referensi`.
-        $payload = array_diff_key((array) $draft->payload, [PilihanReferensiDraf::KUNCI => true, GalatDraf::KUNCI => true]);
+        $payload = $this->payload($draft);
         $errors = $this->semuaGalat();
-
-        if ($draft->target_id !== null) {
-            $payload = ['id' => (int) $draft->target_id] + $payload;
-        }
-
-        $form = match ($draft->action->value) {
-            'create' => "/{$draft->module}/baru",
-            'update' => "/{$draft->module}/{$draft->target_id}/ubah",
-            default => "/{$draft->module}/{$draft->target_id}",
-        };
+        $form = $this->form($draft);
 
         return [
             'uuid' => $draft->uuid,
@@ -86,5 +77,22 @@ class AiDraftResource extends JsonResource
         }
 
         return array_values(array_unique(array_map('strval', $fields)));
+    }
+
+    /** @return array<string, mixed> payload tanpa kunci internal; update menyertakan id target */
+    private function payload(AiDraft $draft): array
+    {
+        $payload = array_diff_key((array) $draft->payload, [PilihanReferensiDraf::KUNCI => true, GalatDraf::KUNCI => true]);
+
+        return $draft->target_id === null ? $payload : ['id' => (int) $draft->target_id] + $payload;
+    }
+
+    private function form(AiDraft $draft): string
+    {
+        return match ($draft->action->value) {
+            'create' => "/{$draft->module}/baru",
+            'update' => "/{$draft->module}/{$draft->target_id}/ubah",
+            default => "/{$draft->module}/{$draft->target_id}",
+        };
     }
 }

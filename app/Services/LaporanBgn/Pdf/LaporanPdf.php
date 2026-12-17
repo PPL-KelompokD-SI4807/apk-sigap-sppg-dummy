@@ -40,6 +40,11 @@ class LaporanPdf extends FPDF
         $this->SetTextColor(0, 0, 0);
     }
 
+    public function judulLampiran(string $lampiran): void
+    {
+        $this->SetTitle(Teks::tetap('Laporan BGN Lampiran '.$lampiran), false);
+    }
+
     public function halaman(): void
     {
         $this->AddPage($this->orientasi);
@@ -64,9 +69,10 @@ class LaporanPdf extends FPDF
         }
     }
 
-    public function teksBaris(string $teks, float $tinggi = 4.5, string $gaya = '', float $ukuran = 9, string $rata = 'L'): void
+    /** @param array{tinggi?: float, gaya?: string, ukuran?: float, rata?: string} $opsi */
+    public function teksBaris(string $teks, array $opsi = []): void
     {
-        $this->SetFont('Helvetica', $gaya, $ukuran);
-        $this->MultiCell(0, $tinggi, $teks, 0, $rata);
+        $this->SetFont('Helvetica', $opsi['gaya'] ?? '', $opsi['ukuran'] ?? 9);
+        $this->MultiCell(0, $opsi['tinggi'] ?? 4.5, $teks, 0, $opsi['rata'] ?? 'L');
     }
 }

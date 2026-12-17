@@ -85,11 +85,11 @@ class PembelianBahanService
             }
 
             if (! $kunci->status->bisaDiubah()) {
-                throw GalatAuth::respons(409, self::ALASAN_SUDAH_DIVERIFIKASI, 'Pembelian sudah diverifikasi dan tidak dapat diubah.');
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_SUDAH_DIVERIFIKASI, 'Pembelian sudah diverifikasi dan tidak dapat diubah.'));
             }
 
             if ((int) $kunci->versi !== $versi) {
-                throw GalatAuth::respons(409, self::ALASAN_VERSI, 'Pembelian sudah berubah. Muat ulang lalu ubah kembali.', tambahan: ['versi_server' => (int) $kunci->versi]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_VERSI, 'Pembelian sudah berubah. Muat ulang lalu ubah kembali.'), GalatAuth::detail(tambahan: ['versi_server' => (int) $kunci->versi]));
             }
 
             $kunci->fill(array_intersect_key($data, array_flip(['bahan_baku_id', 'pemasok_id', 'tanggal_beli', 'jumlah', 'harga_satuan', 'catatan'])));
@@ -130,11 +130,11 @@ class PembelianBahanService
             }
 
             if ($kunci->status !== StatusPembelianBahan::Diajukan) {
-                throw GalatAuth::respons(409, self::ALASAN_STATUS, 'Pembelian ini tidak menunggu verifikasi.', tambahan: ['status' => $kunci->status->value]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_STATUS, 'Pembelian ini tidak menunggu verifikasi.'), GalatAuth::detail(tambahan: ['status' => $kunci->status->value]));
             }
 
             if ((int) $kunci->versi !== $versi) {
-                throw GalatAuth::respons(409, self::ALASAN_VERSI, 'Pembelian sudah berubah. Muat ulang lalu verifikasi kembali.', tambahan: ['versi_server' => (int) $kunci->versi]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_VERSI, 'Pembelian sudah berubah. Muat ulang lalu verifikasi kembali.'), GalatAuth::detail(tambahan: ['versi_server' => (int) $kunci->versi]));
             }
 
             if ($keputusan === 'ditolak') {

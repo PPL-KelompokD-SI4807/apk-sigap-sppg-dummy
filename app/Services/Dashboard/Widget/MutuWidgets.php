@@ -27,7 +27,7 @@ final class MutuWidgets
         return $this->memo['hari'] ??= (function (): array {
             $hasil = [];
 
-            foreach ($this->c->antara($this->c->tabel('pemeriksaan_mutus'), 'pemeriksaan_mutus.waktu_pemeriksaan', $this->c->mulaiTerjauh(), $this->c->hari())
+            foreach ($this->c->antara($this->c->tabel('pemeriksaan_mutus'), 'pemeriksaan_mutus.waktu_pemeriksaan', [$this->c->mulaiTerjauh(), $this->c->hari()])
                 ->selectRaw('DATE(pemeriksaan_mutus.waktu_pemeriksaan) as hari, pemeriksaan_mutus.hasil as hasil, COUNT(*) as n')
                 ->groupBy('hari', 'pemeriksaan_mutus.hasil')->get() as $r) {
                 $hasil[$this->hari($r->hari)][(string) $r->hasil] = (int) $r->n;

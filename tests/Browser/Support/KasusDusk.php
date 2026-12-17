@@ -17,6 +17,8 @@ use Laravel\Dusk\TestCase;
 
 abstract class KasusDusk extends TestCase
 {
+    use BantuanDusk;
+
     protected const PENGGUNA = 'operator.dusk';
 
     protected const SANDI = 'SandiDusk123';

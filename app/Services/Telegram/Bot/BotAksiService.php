@@ -68,23 +68,23 @@ class BotAksiService
     {
         $sppgId = $opsi['sppg_id'] ?? null;
         $sisaMin = now()->addSeconds(max(30, (int) config('telegram.callback_ttl_menit', 10) * 30));
-        $cocok = function ($q, string $kolom) use ($opsi) {
+        $cocok = function ($kueri, string $kolom) use ($opsi) {
             $nilai = $opsi[$kolom] ?? null;
 
-            return $nilai === null ? $q->whereNull($kolom) : $q->where($kolom, $nilai);
+            return $nilai === null ? $kueri->whereNull($kolom) : $kueri->where($kolom, $nilai);
         };
 
-        $ada = BotAksi::query()
+        $kueriAda = BotAksi::query()
             ->where('user_id', $user->getKey())
             ->where('telegram_id', (int) $user->telegram_id)
             ->where('chat_id', $chatId)
             ->where('jenis', $jenis)
-            ->where('status', BotAksi::STATUS_AKTIF)
-            ->whereNull('grup')
-            ->where(fn ($q) => $cocok($q, 'subjek_tipe'))
-            ->where(fn ($q) => $cocok($q, 'subjek_id'))
-            ->where(fn ($q) => $cocok($q, 'subjek_versi'))
-            ->when($sppgId === null, fn ($q) => $q->whereNull('sppg_id'), fn ($q) => $q->where('sppg_id', $sppgId))
+            ->where('status', BotAksi::STATUS_AKTIF);
+        $ada = $kueriAda->whereNull('grup')
+            ->where(fn ($kueri) => $cocok($kueri, 'subjek_tipe'))
+            ->where(fn ($kueri) => $cocok($kueri, 'subjek_id'))
+            ->where(fn ($kueri) => $cocok($kueri, 'subjek_versi'))
+            ->when($sppgId === null, fn ($kueri) => $kueri->whereNull('sppg_id'), fn ($kueri) => $kueri->where('sppg_id', $sppgId))
             ->where('expires_at', '>', $sisaMin)
             ->latest('id')
             ->first();
@@ -131,16 +131,16 @@ class BotAksiService
     }
 
     /**
-     * Konsumsi atomik. $ke = dipakai (default) atau menunggu_catatan (jendela balasan alasan penolakan dibuka).
+     * Konsumsi atomik. $statusTujuan = dipakai (default) atau menunggu_catatan (jendela balasan alasan penolakan dibuka).
      * Hanya satu pemanggil yang mendapat true untuk baris yang sama, dan hanya SATU token per layar (grup) yang
      * pernah dikonsumsi: baris satu grup dikunci (lockForUpdate, urut id) dalam satu transaksi, jadi Setujui dan
      * Tolak dari layar yang sama tidak mungkin sama-sama lolos.
      */
-    public function konsumsi(BotAksi $aksi, string $ke = BotAksi::STATUS_DIPAKAI): bool
+    public function konsumsi(BotAksi $aksi, string $statusTujuan = BotAksi::STATUS_DIPAKAI): bool
     {
-        $nilai = ['status' => $ke, 'used_at' => now()];
+        $nilai = ['status' => $statusTujuan, 'used_at' => now()];
 
-        if ($ke === BotAksi::STATUS_MENUNGGU_CATATAN) {
+        if ($statusTujuan === BotAksi::STATUS_MENUNGGU_CATATAN) {
             $nilai['catatan_expires_at'] = now()->addMinutes(max(1, (int) config('telegram.catatan_ttl_menit', 10)));
         }
 
@@ -159,8 +159,8 @@ class BotAksiService
             if ($saya === null
                 || $saya->status !== BotAksi::STATUS_AKTIF
                 || ! $saya->expires_at->isFuture()
-                || $baris->contains(fn (BotAksi $r) => $r->getKey() !== $saya->getKey()
-                    && in_array($r->status, [BotAksi::STATUS_DIPAKAI, BotAksi::STATUS_MENUNGGU_CATATAN, BotAksi::STATUS_SELESAI], true))) {
+                || $baris->contains(fn (BotAksi $barisLain) => $barisLain->getKey() !== $saya->getKey()
+                    && in_array($barisLain->status, [BotAksi::STATUS_DIPAKAI, BotAksi::STATUS_MENUNGGU_CATATAN, BotAksi::STATUS_SELESAI], true))) {
                 return false;
             }
 
@@ -178,7 +178,7 @@ class BotAksiService
             $aksi->forceFill($nilai)->syncOriginal();
 
             // Satu jendela catatan per pengguna: yang lama dibatalkan.
-            if ($ke === BotAksi::STATUS_MENUNGGU_CATATAN) {
+            if ($statusTujuan === BotAksi::STATUS_MENUNGGU_CATATAN) {
                 $this->batalkanCatatan((int) $aksi->telegram_id, (int) $aksi->getKey());
             }
         }
@@ -224,7 +224,7 @@ class BotAksiService
     public function kedaluwarsakan(BotAksi $aksi): void
     {
         BotAksi::query()
-            ->where(fn ($q) => $aksi->grup === null ? $q->whereKey($aksi->getKey()) : $q->whereKey($aksi->getKey())->orWhere('grup', $aksi->grup))
+            ->where(fn ($kueri) => $aksi->grup === null ? $kueri->whereKey($aksi->getKey()) : $kueri->whereKey($aksi->getKey())->orWhere('grup', $aksi->grup))
             ->where('status', BotAksi::STATUS_AKTIF)
             ->update(['status' => BotAksi::STATUS_KEDALUWARSA]);
     }
@@ -235,7 +235,7 @@ class BotAksiService
         return BotAksi::query()
             ->where('telegram_id', $telegramId)
             ->where('status', BotAksi::STATUS_MENUNGGU_CATATAN)
-            ->when($kecualiId !== null, fn ($q) => $q->whereKeyNot($kecualiId))
+            ->when($kecualiId !== null, fn ($kueri) => $kueri->whereKeyNot($kecualiId))
             ->update(['status' => BotAksi::STATUS_KEDALUWARSA]);
     }
 

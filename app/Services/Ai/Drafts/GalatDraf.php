@@ -46,19 +46,7 @@ final class GalatDraf
                 continue;
             }
 
-            $daftar = [];
-
-            foreach ((array) $pesan as $p) {
-                if (! is_string($p)) {
-                    continue;
-                }
-
-                $p = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $p));
-
-                if ($p !== '' && ! in_array($p, $daftar, true)) {
-                    $daftar[] = mb_strlen($p) > self::MAKS_PANJANG ? rtrim(mb_substr($p, 0, self::MAKS_PANJANG - 1)).'…' : $p;
-                }
-            }
+            $daftar = self::daftarPesan($pesan);
 
             if ($daftar !== []) {
                 $hasil[$kolom] = array_slice(array_values(array_unique(array_merge($hasil[$kolom] ?? [], $daftar))), 0, self::MAKS_PESAN);
@@ -70,6 +58,26 @@ final class GalatDraf
         }
 
         return $hasil;
+    }
+
+    /** @return list<string> pesan bersih satu kolom: teks saja, tanpa duplikat, dipotong. */
+    private static function daftarPesan(mixed $pesan): array
+    {
+        $daftar = [];
+
+        foreach ((array) $pesan as $p) {
+            if (! is_string($p)) {
+                continue;
+            }
+
+            $p = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $p));
+
+            if ($p !== '' && ! in_array($p, $daftar, true)) {
+                $daftar[] = mb_strlen($p) > self::MAKS_PANJANG ? rtrim(mb_substr($p, 0, self::MAKS_PANJANG - 1)).'…' : $p;
+            }
+        }
+
+        return $daftar;
     }
 
     /**

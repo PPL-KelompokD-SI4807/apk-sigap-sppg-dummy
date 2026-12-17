@@ -10,7 +10,9 @@ use App\Http\Requests\Jadwal\UpdateJadwalProduksiRequest;
 use App\Http\Resources\Jadwal\JadwalProduksiResource;
 use App\Models\JadwalProduksi;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Jadwal\ProductionPlanningService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -127,7 +129,7 @@ class JadwalProduksiController extends ApiController
 
         $jadwal = DB::transaction(function () use ($request, $data): JadwalProduksi {
             $jadwal = $this->perencanaan->buat($request->user(), $data);
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE]));
 
             return $jadwal;
         });
@@ -153,7 +155,7 @@ class JadwalProduksiController extends ApiController
 
         $diubah = DB::transaction(function () use ($request, $jadwal, $data): JadwalProduksi {
             $diubah = $this->perencanaan->perbarui($jadwal, $data, $this->versi($data));
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $diubah->id);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $diubah->id]));
 
             return $diubah;
         });
@@ -168,7 +170,7 @@ class JadwalProduksiController extends ApiController
     public function destroy(Request $request, JadwalProduksi $jadwal): Response
     {
         $this->authorize('delete', $jadwal);
-        $this->hapusDenganDraf($request, 'jadwal', (int) $jadwal->getKey(), fn () => $this->perencanaan->hapus($jadwal));
+        $this->hapusDenganDraf($request, new PenghapusanDraf('jadwal', (int) $jadwal->getKey()), fn () => $this->perencanaan->hapus($jadwal));
 
         return response()->noContent();
     }

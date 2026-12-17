@@ -8,17 +8,32 @@ namespace App\Services\Ai\Tools;
  */
 final class ToolSelection
 {
+    /** @var array<string, AiTool> */
+    public readonly array $tools;
+
+    /** @var list<array{name: string, description: string, input_schema: array<string, mixed>}> */
+    public readonly array $schemas;
+
+    public readonly bool $active;
+
+    public readonly int $fullTokens;
+
+    public readonly int $selectedTokens;
+
+    /** @var list<string> label modul hak peran yang tidak ditawarkan (untuk prompt) */
+    public readonly array $otherModules;
+
     /**
-     * @param  array<string, AiTool>  $tools
-     * @param  list<array{name: string, description: string, input_schema: array<string, mixed>}>  $schemas
-     * @param  list<string>  $otherModules  label modul hak peran yang tidak ditawarkan (untuk prompt)
+     * @param  array{tools: array<string, AiTool>, schemas: list<array{name: string, description: string, input_schema: array<string, mixed>}>,
+     *               active: bool, fullTokens: int, selectedTokens: int, otherModules?: list<string>}  $data
      */
-    public function __construct(
-        public readonly array $tools,
-        public readonly array $schemas,
-        public readonly bool $active,
-        public readonly int $fullTokens,
-        public readonly int $selectedTokens,
-        public readonly array $otherModules = [],
-    ) {}
+    public function __construct(array $data)
+    {
+        $this->tools = $data['tools'];
+        $this->schemas = $data['schemas'];
+        $this->active = $data['active'];
+        $this->fullTokens = $data['fullTokens'];
+        $this->selectedTokens = $data['selectedTokens'];
+        $this->otherModules = $data['otherModules'] ?? [];
+    }
 }

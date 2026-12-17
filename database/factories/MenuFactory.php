@@ -36,14 +36,15 @@ class MenuFactory extends Factory
         ];
     }
 
-    public function gizi(float $energi, float $protein, float $lemak, float $karbo, float $serat): static
+    /** @param array{energi: float|int, protein: float|int, lemak: float|int, karbo: float|int, serat: float|int} $nilai */
+    public function gizi(array $nilai): static
     {
         return $this->state([
-            'energi_kkal' => $energi,
-            'protein_g' => $protein,
-            'lemak_g' => $lemak,
-            'karbohidrat_g' => $karbo,
-            'serat_g' => $serat,
+            'energi_kkal' => $nilai['energi'],
+            'protein_g' => $nilai['protein'],
+            'lemak_g' => $nilai['lemak'],
+            'karbohidrat_g' => $nilai['karbo'],
+            'serat_g' => $nilai['serat'],
         ]);
     }
 

@@ -56,7 +56,7 @@ class BuatUndanganPenggunaTool extends PenggunaDraftTool implements MenerimaArgu
     /** Mini App belum punya formulir undangan terisi dari draf (?draft=): tombol Ubah disembunyikan. */
     public function eksekusi(): ?SpesifikasiEksekusi
     {
-        return SpesifikasiEksekusi::rest('api.v1.pengguna.undangan.store', 'POST', bisaUbah: false, responsRahasia: true);
+        return SpesifikasiEksekusi::rest('api.v1.pengguna.undangan.store', 'POST', ['bisaUbah' => false, 'responsRahasia' => true]);
     }
 
     public function berbahaya(AiDraft $draft): bool

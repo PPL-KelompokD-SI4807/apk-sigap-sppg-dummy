@@ -163,16 +163,24 @@ class CatalogReadTool extends ReadTool
             $query->where($model->qualifyColumn($filter['column'] ?? $name), $arguments[$name]);
         }
 
-        if ($this->spec->date !== null) {
-            $column = $model->qualifyColumn($this->spec->date);
+        $this->filterTanggal($query, $model, $arguments);
+    }
 
-            if (isset($arguments['dari'])) {
-                $query->whereDate($column, '>=', $arguments['dari']);
-            }
+    /** @param  array<string, mixed>  $arguments */
+    private function filterTanggal(Builder $query, Model $model, array $arguments): void
+    {
+        if ($this->spec->date === null) {
+            return;
+        }
 
-            if (isset($arguments['sampai'])) {
-                $query->whereDate($column, '<=', $arguments['sampai']);
-            }
+        $column = $model->qualifyColumn($this->spec->date);
+
+        if (isset($arguments['dari'])) {
+            $query->whereDate($column, '>=', $arguments['dari']);
+        }
+
+        if (isset($arguments['sampai'])) {
+            $query->whereDate($column, '<=', $arguments['sampai']);
         }
     }
 

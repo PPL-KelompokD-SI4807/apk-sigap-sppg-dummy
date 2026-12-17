@@ -2,31 +2,16 @@
 
 namespace App\Services\Rekap;
 
-use App\Enums\HasilMutu;
-use App\Enums\StatusJadwalDistribusi;
-use App\Enums\StatusJadwalProduksi;
-use App\Enums\StatusKeluhan;
 use App\Enums\StatusKirim;
-use App\Enums\StatusPersetujuanPengeluaran;
 use App\Events\RekapHarianDibuat;
-use App\Models\BahanBaku;
-use App\Models\BuktiDistribusi;
-use App\Models\FeedbackKeluhan;
-use App\Models\JadwalDistribusi;
-use App\Models\JadwalProduksi;
-use App\Models\LogProduksi;
-use App\Models\PemeriksaanMutu;
-use App\Models\PencairanDana;
-use App\Models\Pengeluaran;
 use App\Models\RekapHarian;
 use App\Models\Scopes\SppgScope;
 use App\Models\Sppg;
-use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -35,16 +20,28 @@ use Throwable;
  * Agregasi Laporan Rekapitulasi Harian Operasional per SPPG (FR-13).
  *
  * Seluruh query memakai filter sppg_id eksplisit (bukan scope pengguna login) sehingga aman dari
- * scheduler/console maupun permintaan Kepala SPPG. Keuangan dibaca langsung dari PencairanDana dan
- * Pengeluaran (tidak bergantung pada BudgetService): periode = bulan tanggal rekap (Y-m),
- * pencairan = periode itu dengan tanggal_cair <= tanggal rekap, pengeluaran = sejak awal bulan sampai
- * tanggal rekap, sisa = pencairan - pengeluaran, serapan = pengeluaran / pencairan * 100.
+ * scheduler/console maupun permintaan Kepala SPPG. Bagian produksi/mutu ada di
+ * BagianProduksiRekap; distribusi/stok/keuangan/keluhan di BagianOperasionalRekap. Keuangan
+ * dibaca langsung dari PencairanDana dan Pengeluaran (tidak bergantung pada BudgetService):
+ * periode = bulan tanggal rekap (Y-m), pencairan = periode itu dengan tanggal_cair <= tanggal
+ * rekap, pengeluaran = sejak awal bulan sampai tanggal rekap, sisa = pencairan - pengeluaran,
+ * serapan = pengeluaran / pencairan * 100.
  */
 class DailySummaryService
 {
+    private readonly BagianProduksiRekap $bagianProduksi;
+
+    private readonly BagianOperasionalRekap $bagianOperasional;
+
+    public function __construct()
+    {
+        $this->bagianProduksi = new BagianProduksiRekap;
+        $this->bagianOperasional = new BagianOperasionalRekap;
+    }
+
     public function zona(): string
     {
-        return (string) config('operasional.timezone', 'Asia/Jakarta');
+        return KueriRekap::zona();
     }
 
     public function hariIni(): Carbon
@@ -75,49 +72,20 @@ class DailySummaryService
         return [
             'tanggal' => $t->toDateString(),
             'sppg_id' => $sppgId,
-            ...$this->bagianProduksi($sppgId, $t),
-            'distribusi' => $this->bagianDistribusi($sppgId, $t),
-            'stok' => $this->bagianStok($sppgId, $t),
-            'keuangan' => $this->bagianKeuangan($sppgId, $t),
-            'keluhan' => $this->bagianKeluhan($sppgId, $t),
+            ...$this->bagianProduksi->produksi($sppgId, $t),
+            'distribusi' => $this->bagianOperasional->distribusi($sppgId, $t),
+            'stok' => $this->bagianOperasional->stok($sppgId, $t),
+            'keuangan' => $this->bagianOperasional->keuangan($sppgId, $t),
+            'keluhan' => $this->bagianOperasional->keluhan($sppgId, $t),
         ];
     }
 
-    /**
-     * Susun (atau susun ulang) snapshot. Idempoten per (sppg_id, tanggal).
-     *
-     * @param  bool  $setCatatan  true = timpa catatan dengan $catatan (boleh null); false = pertahankan catatan lama
-     */
-    public function susun(int $sppgId, CarbonInterface|string|null $tanggal = null, ?User $oleh = null, ?string $catatan = null, bool $setCatatan = false): RekapHarian
+    /** Susun (atau susun ulang) snapshot. Idempoten per (sppg_id, tanggal). */
+    public function susun(int $sppgId, CarbonInterface|string|null $tanggal = null, ?OpsiSusunRekap $opsi = null): RekapHarian
     {
         $t = $this->parseTanggal($tanggal);
-        $ringkasan = $this->hitung($sppgId, $t);
-
-        $simpan = function () use ($sppgId, $t, $ringkasan, $oleh, $catatan, $setCatatan) {
-            return DB::transaction(function () use ($sppgId, $t, $ringkasan, $oleh, $catatan, $setCatatan) {
-                $rekap = RekapHarian::query()->withoutGlobalScope(SppgScope::class)
-                    ->where('sppg_id', $sppgId)->whereDate('tanggal', $t->toDateString())
-                    ->lockForUpdate()->first();
-
-                if ($rekap === null) {
-                    $rekap = new RekapHarian;
-                    $rekap->forceFill(['sppg_id' => $sppgId, 'status_kirim' => StatusKirim::Menunggu]);
-                    $rekap->tanggal = $t->toDateString();
-                }
-
-                $rekap->ringkasan = $ringkasan;
-                $rekap->disusun_pada = Carbon::now($this->zona());
-                $rekap->forceFill(['disusun_oleh' => $oleh?->getKey()]);
-
-                if ($setCatatan) {
-                    $rekap->catatan = $catatan;
-                }
-
-                $rekap->save();
-
-                return $rekap;
-            });
-        };
+        $snapshot = new SnapshotRekap($t, $this->hitung($sppgId, $t), $opsi ?? new OpsiSusunRekap);
+        $simpan = fn () => $this->simpanSnapshot($sppgId, $snapshot);
 
         try {
             return $simpan();
@@ -152,11 +120,7 @@ class DailySummaryService
     {
         $hasil = ['berhasil' => [], 'gagal' => []];
 
-        $sppgs = Sppg::query()->aktif()
-            ->when($hanyaSppgId !== null, fn (Builder $q) => $q->whereKey($hanyaSppgId))
-            ->orderBy('id')->get(['id']);
-
-        foreach ($sppgs as $sppg) {
+        foreach ($this->sppgAktif($hanyaSppgId) as $sppg) {
             try {
                 $hasil['berhasil'][] = $this->susun((int) $sppg->id, $tanggal);
             } catch (Throwable $e) {
@@ -169,145 +133,54 @@ class DailySummaryService
         return $hasil;
     }
 
-    /** @return array<string, mixed> */
-    private function bagianProduksi(int $sppgId, Carbon $t): array
+    private function simpanSnapshot(int $sppgId, SnapshotRekap $snapshot): RekapHarian
     {
-        $jadwal = $this->q(JadwalProduksi::class, $sppgId)
-            ->whereDate('tanggal_produksi', $t->toDateString())
-            ->where('status', '!=', StatusJadwalProduksi::Dibatalkan->value)
-            ->get(['id', 'target_porsi']);
-        $ids = $jadwal->pluck('id')->all();
+        return DB::transaction(function () use ($sppgId, $snapshot) {
+            $rekap = $this->rekapTerkunci($sppgId, $snapshot->tanggal) ?? $this->rekapBaru($sppgId, $snapshot);
+            $this->isiSnapshot($rekap, $snapshot);
+            $this->catatanSnapshot($rekap, $snapshot->opsi);
+            $rekap->save();
 
-        $target = (int) $jadwal->sum('target_porsi');
-        $log = $this->q(LogProduksi::class, $sppgId)->whereIn('jadwal_produksi_id', $ids);
-        $realisasi = (int) (clone $log)->sum('realisasi_porsi');
-        $sisa = (float) (clone $log)->sum('sisa_makanan_kg');
-        $denganLog = (clone $log)->distinct()->count('jadwal_produksi_id');
+            return $rekap;
+        });
+    }
 
-        // Mutu: hasil pemeriksaan TERBARU per batch.
-        $terbaru = [];
+    private function rekapBaru(int $sppgId, SnapshotRekap $snapshot): RekapHarian
+    {
+        $rekap = new RekapHarian;
+        $rekap->forceFill(['sppg_id' => $sppgId, 'status_kirim' => StatusKirim::Menunggu]);
+        $rekap->tanggal = $snapshot->tanggal->toDateString();
 
-        foreach ($this->q(PemeriksaanMutu::class, $sppgId)->whereIn('jadwal_produksi_id', $ids)
-            ->orderByDesc('waktu_pemeriksaan')->orderByDesc('id')->get(['jadwal_produksi_id', 'hasil']) as $p) {
-            $terbaru[$p->jadwal_produksi_id] ??= $p->hasil;
+        return $rekap;
+    }
+
+    private function isiSnapshot(RekapHarian $rekap, SnapshotRekap $snapshot): void
+    {
+        $rekap->ringkasan = $snapshot->ringkasan;
+        $rekap->forceFill(['disusun_oleh' => $snapshot->idPenyusun()]);
+    }
+
+    private function catatanSnapshot(RekapHarian $rekap, OpsiSusunRekap $opsi): void
+    {
+        $rekap->disusun_pada = Carbon::now($this->zona());
+
+        if ($opsi->setCatatan) {
+            $rekap->catatan = $opsi->catatan;
         }
-
-        $layak = count(array_filter($terbaru, fn ($h) => $h === HasilMutu::Layak));
-
-        return [
-            'porsi' => [
-                'jumlah_jadwal' => count($ids),
-                'target' => $target,
-                'realisasi' => $realisasi,
-                'capaian_persen' => $target > 0 ? round($realisasi / $target * 100, 2) : 0.0,
-                'jadwal_tanpa_log' => count($ids) - $denganLog,
-            ],
-            'mutu' => [
-                'batch' => count($ids),
-                'layak' => $layak,
-                'tidak_layak' => count($terbaru) - $layak,
-                'belum_diperiksa' => count($ids) - count($terbaru),
-            ],
-            'sisa_makanan_kg' => round($sisa, 2),
-        ];
     }
 
-    /** @return array<string, int> */
-    private function bagianDistribusi(int $sppgId, Carbon $t): array
+    private function rekapTerkunci(int $sppgId, Carbon $t): ?RekapHarian
     {
-        $jadwal = $this->q(JadwalDistribusi::class, $sppgId)
-            ->whereDate('tanggal_distribusi', $t->toDateString())
-            ->get(['id', 'status']);
-
-        $total = $jadwal->count();
-        $tiba = $jadwal->where('status', StatusJadwalDistribusi::Diterima)->count();
-        $batal = $jadwal->where('status', StatusJadwalDistribusi::Dibatalkan)->count();
-        $terlambat = $this->q(BuktiDistribusi::class, $sppgId)
-            ->whereIn('jadwal_distribusi_id', $jadwal->pluck('id')->all())
-            ->where('terlambat', true)
-            ->count();
-
-        return [
-            'total' => $total,
-            'tiba' => $tiba,
-            'terlambat' => $terlambat,
-            'batal' => $batal,
-            'belum_selesai' => $total - $tiba - $batal,
-        ];
+        return RekapHarian::query()->withoutGlobalScope(SppgScope::class)
+            ->where('sppg_id', $sppgId)->whereDate('tanggal', $t->toDateString())
+            ->lockForUpdate()->first();
     }
 
-    /** @return array<string, int> */
-    private function bagianStok(int $sppgId, Carbon $t): array
+    /** @return Collection<int, Sppg> */
+    private function sppgAktif(?int $hanyaSppgId): Collection
     {
-        $hari = (int) config('operasional.rekap.hari_peringatan_kedaluwarsa', 3);
-        $bahan = fn () => $this->q(BahanBaku::class, $sppgId);
-
-        return [
-            'menipis' => $bahan()->stokMenipis()->count(),
-            'sudah_kedaluwarsa' => $bahan()->whereNotNull('kedaluwarsa_terdekat')
-                ->whereDate('kedaluwarsa_terdekat', '<', $t->toDateString())->count(),
-            'akan_kedaluwarsa' => $bahan()->whereNotNull('kedaluwarsa_terdekat')
-                ->whereDate('kedaluwarsa_terdekat', '>=', $t->toDateString())
-                ->whereDate('kedaluwarsa_terdekat', '<=', $t->copy()->addDays($hari)->toDateString())->count(),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function bagianKeuangan(int $sppgId, Carbon $t): array
-    {
-        $periode = $t->format('Y-m');
-        $awal = $t->copy()->startOfMonth()->toDateString();
-
-        $pencairan = $this->sen($this->q(PencairanDana::class, $sppgId)
-            ->where('periode', $periode)->whereDate('tanggal_cair', '<=', $t->toDateString())->sum('nominal'));
-        // R-06b-2: hanya pengeluaran yang sudah disetujui investor yang dihitung (sejalan BudgetService).
-        $pengeluaran = fn () => $this->q(Pengeluaran::class, $sppgId)->where('status_persetujuan', StatusPersetujuanPengeluaran::Disetujui->value);
-        $periodeKeluar = $this->sen($pengeluaran()
-            ->whereDate('tanggal', '>=', $awal)->whereDate('tanggal', '<=', $t->toDateString())->sum('nominal'));
-        $hariIni = $this->sen($pengeluaran()
-            ->whereDate('tanggal', $t->toDateString())->sum('nominal'));
-
-        return [
-            'periode' => $periode,
-            'pencairan_periode' => $this->rupiah($pencairan),
-            'pengeluaran_hari_ini' => $this->rupiah($hariIni),
-            'pengeluaran_periode' => $this->rupiah($periodeKeluar),
-            'sisa_anggaran' => $this->rupiah($pencairan - $periodeKeluar),
-            'serapan_persen' => $pencairan > 0 ? round($periodeKeluar / $pencairan * 100, 2) : 0.0,
-        ];
-    }
-
-    /** @return array<string, int> */
-    private function bagianKeluhan(int $sppgId, Carbon $t): array
-    {
-        $keluhan = fn () => $this->q(FeedbackKeluhan::class, $sppgId);
-        $hariIni = fn () => $keluhan()->whereDate('created_at', $t->toDateString());
-
-        return [
-            'baru' => $hariIni()->count(),
-            'kritis' => $hariIni()->kritis()->count(),
-            'terbuka' => $keluhan()->whereIn('status', StatusKeluhan::terbukaValues())
-                ->whereDate('created_at', '<=', $t->toDateString())->count(),
-        ];
-    }
-
-    /**
-     * @param  class-string<Model>  $model
-     * @return Builder<Model>
-     */
-    private function q(string $model, int $sppgId): Builder
-    {
-        return $model::query()->withoutGlobalScope(SppgScope::class)->where((new $model)->qualifyColumn('sppg_id'), $sppgId);
-    }
-
-    /** Nominal desimal -> sen (integer) agar penjumlahan bebas galat float. */
-    private function sen(mixed $nominal): int
-    {
-        return (int) round(((float) $nominal) * 100);
-    }
-
-    private function rupiah(int $sen): string
-    {
-        return number_format($sen / 100, 2, '.', '');
+        return Sppg::query()->aktif()
+            ->when($hanyaSppgId !== null, fn (Builder $q) => $q->whereKey($hanyaSppgId))
+            ->orderBy('id')->get(['id']);
     }
 }

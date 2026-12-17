@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\PenerimaManfaat;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\PenerimaManfaat;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -9,6 +10,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin PenerimaManfaat */
 class PenerimaManfaatResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -16,8 +19,7 @@ class PenerimaManfaatResource extends JsonResource
         $pm = $this->resource;
 
         return [
-            'id' => $pm->id,
-            'sppg_id' => $pm->sppg_id,
+            ...$this->identitasSppg($pm),
             'titik_layanan_id' => $pm->titik_layanan_id,
             'titik_layanan_nama' => $this->whenLoaded('titikLayanan', fn () => $pm->titikLayanan?->nama),
             'nama' => $pm->nama,
@@ -28,8 +30,7 @@ class PenerimaManfaatResource extends JsonResource
             'kelas_keterangan' => $pm->kelas_keterangan,
             'catatan_alergi' => $pm->catatan_alergi,
             'is_active' => $pm->is_active,
-            'created_at' => $pm->created_at?->toIso8601String(),
-            'updated_at' => $pm->updated_at?->toIso8601String(),
+            ...$this->capWaktu($pm),
         ];
     }
 }

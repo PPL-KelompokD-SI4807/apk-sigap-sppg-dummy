@@ -4,9 +4,12 @@ namespace App\Services\Ai\Tools\Pengguna;
 
 use App\Enums\RelawanUnit;
 use App\Enums\Role;
+use App\Http\Requests\Pengguna\UpdatePenggunaRequest;
+use App\Models\AiDraft;
 use App\Models\Scopes\SppgScope;
 use App\Models\Sppg;
 use App\Models\User;
+use App\Services\Ai\Eksekusi\RingkasanDraf;
 use App\Services\Ai\Tools\WriteDraftTool;
 use Illuminate\Database\Eloquent\Model;
 
@@ -28,6 +31,32 @@ abstract class PenggunaDraftTool extends WriteDraftTool
     protected function butuhSppg(): bool
     {
         return false;
+    }
+
+    /** Bawaan tool ubah pengguna; tool undangan/hapus menimpanya. */
+    protected function formRequest(): ?string
+    {
+        return UpdatePenggunaRequest::class;
+    }
+
+    /** Bawaan: tanpa isian dari model (hanya target_id); tool peran/undangan menimpanya. */
+    protected function fields(): array
+    {
+        return ['properties' => [], 'required' => []];
+    }
+
+    /**
+     * Ringkasan draf satu akun target: judul + baris isi + nama target dari DB.
+     *
+     * @param  array{judul: string, baris: list<string>, peringatan?: ?string}  $isi
+     */
+    protected function ringkasanTarget(User $user, AiDraft $draft, array $isi): RingkasanDraf
+    {
+        $target = $this->findTarget($user, (int) $draft->target_id);
+
+        return new RingkasanDraf($isi['judul'], $isi['baris'],
+            $target === null ? '#'.(int) $draft->target_id.' (tidak ditemukan)' : $this->namaTarget($target),
+            $isi['peringatan'] ?? null);
     }
 
     protected function labelSumberDaya(): string

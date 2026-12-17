@@ -3,6 +3,7 @@
 namespace App\Http\Requests\BahanBaku;
 
 use App\Enums\KategoriBahan;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\BahanBaku;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -13,6 +14,8 @@ use Illuminate\Validation\Rule;
  */
 class StoreBahanBakuRequest extends FormRequest
 {
+    use HasAiDraftId;
+
     /** Policy dicek sebelum validasi agar peran tanpa hak mendapat 403 (bukan 422). */
     public function authorize(): bool
     {
@@ -55,7 +58,7 @@ class StoreBahanBakuRequest extends FormRequest
             'satuan' => [$wajib, 'string', 'max:20'],
             'stok_minimum' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'kedaluwarsa_terdekat' => ['nullable', 'date_format:Y-m-d'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 }

@@ -110,11 +110,8 @@ class TelegramAuthService
             throw new UnauthorizedHttpException('Bearer', $e->getMessage(), $e);
         }
 
-        $user = User::query()
-            ->withoutGlobalScope(SppgScope::class)
-            ->withTrashed()
-            ->where('telegram_id', $payload['user']['id'])
-            ->first();
+        $kueriPengguna = User::query()->withoutGlobalScope(SppgScope::class)->withTrashed();
+        $user = $kueriPengguna->where('telegram_id', $payload['user']['id'])->first();
 
         if ($user === null) {
             throw new AccessDeniedHttpException($this->unregisteredMessage());
@@ -148,8 +145,8 @@ class TelegramAuthService
         $unit = $role === Role::Relawan ? (RelawanUnit::tryFrom((string) $unitValue) ?? RelawanUnit::Dapur) : null;
         $key = 'sigap_dev_'.$role->value.($unit ? '_'.$unit->value : '');
 
-        $user = User::query()->withoutGlobalScope(SppgScope::class)->withTrashed()
-            ->whereNull('telegram_id')->where('telegram_username', $key)->first();
+        $kueriDev = User::query()->withoutGlobalScope(SppgScope::class)->withTrashed();
+        $user = $kueriDev->whereNull('telegram_id')->where('telegram_username', $key)->first();
 
         if ($user !== null) {
             return $user;

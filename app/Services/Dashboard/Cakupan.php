@@ -23,18 +23,30 @@ final class Cakupan
 
     public const MODE_GABUNGAN = 'gabungan';
 
+    /** @var list<int> */
+    public readonly array $ids;
+
+    /** @var list<array{id: int, kode: string, nama: string, status_operasional: string}> */
+    public readonly array $sppg;
+
+    public readonly string $mode;
+
+    public readonly CarbonImmutable $hariIni;
+
+    public readonly int $rentang;
+
     /**
-     * @param  list<int>  $ids
-     * @param  list<array{id: int, kode: string, nama: string, status_operasional: string}>  $sppg
+     * @param  array{ids: list<int>, sppg: list<array{id: int, kode: string, nama: string, status_operasional: string}>, mode: string}  $pilihan
+     * @param  array{hariIni: CarbonImmutable, rentang: int}  $jendela
      */
     public function __construct(
         public readonly User $user,
-        public readonly array $ids,
-        public readonly array $sppg,
-        public readonly string $mode,
-        public readonly CarbonImmutable $hariIni,
-        public readonly int $rentang,
-    ) {}
+        array $pilihan,
+        array $jendela,
+    ) {
+        ['ids' => $this->ids, 'sppg' => $this->sppg, 'mode' => $this->mode] = $pilihan;
+        ['hariIni' => $this->hariIni, 'rentang' => $this->rentang] = $jendela;
+    }
 
     public function hari(): string
     {
@@ -92,9 +104,15 @@ final class Cakupan
         return $lunak ? $q->whereNull("{$nama}.deleted_at") : $q;
     }
 
-    /** Batasi kolom tanggal/waktu ke [$dari, $sampai] (inklusif, format Y-m-d). Aman untuk DATE dan DATETIME. */
-    public function antara(Builder $q, string $kolom, string $dari, string $sampai): Builder
+    /**
+     * Batasi kolom tanggal/waktu ke [$dari, $sampai] (inklusif, format Y-m-d). Aman untuk DATE dan DATETIME.
+     *
+     * @param  array{0: string, 1: string}  $rentang  [dari, sampai]
+     */
+    public function antara(Builder $q, string $kolom, array $rentang): Builder
     {
+        [$dari, $sampai] = $rentang;
+
         return $q->where($kolom, '>=', $dari)->where($kolom, '<', CarbonImmutable::parse($sampai)->addDay()->toDateString());
     }
 
@@ -103,7 +121,7 @@ final class Cakupan
     {
         $tanggal ??= $this->hari();
 
-        return $this->antara($q, $kolom, $tanggal, $tanggal);
+        return $this->antara($q, $kolom, [$tanggal, $tanggal]);
     }
 
     /**
@@ -115,6 +133,53 @@ final class Cakupan
     public function deret(array $peta, bool $desimal = false): array
     {
         return array_map(fn (string $h) => $desimal ? round((float) ($peta[$h] ?? 0), 2) : (int) ($peta[$h] ?? 0), $this->hariTren());
+    }
+
+    public function kunciCache(int $rentang): string
+    {
+        return sprintf(
+            'dashboard:v1:u%d:%s:%s:%s:s%s:r%d:%s',
+            $this->user->getKey(),
+            $this->user->role->value,
+            $this->user->unit?->value ?? '-',
+            $this->mode,
+            md5(implode(',', $this->ids)),
+            $rentang,
+            $this->hari(),
+        );
+    }
+
+    /**
+     * Blok dasar respons dashboard (tanpa widgets).
+     *
+     * @param  list<array{id: int, kode: string, nama: string, status_operasional: string}>|null  $pilihan
+     * @return array<string, mixed>
+     */
+    public function dasarDashboard(?array $pilihan, string $profil, int $cacheDetik): array
+    {
+        return [
+            'peran' => $this->user->role->value,
+            'unit' => $this->user->unit?->value,
+            'profil' => $profil,
+            'mode' => $this->mode,
+            'rentang_hari' => $this->rentang,
+            'periode' => $this->periodeDashboard(),
+            'dibuat_pada' => now()->toIso8601String(),
+            'cache_detik' => $cacheDetik,
+            'sppg' => $this->sppg,
+            'sppg_pilihan' => $pilihan,
+        ];
+    }
+
+    /** @return array<string, mixed> blok `periode` respons dashboard */
+    public function periodeDashboard(): array
+    {
+        return [
+            'zona_waktu' => (string) config('operasional.timezone', 'Asia/Jakarta'),
+            'hari_ini' => $this->hari(),
+            'bulan_berjalan' => ['bulan' => $this->bulan(), 'dari' => $this->awalBulan(), 'sampai' => $this->akhirBulan()],
+            'tren' => ['rentang_hari' => $this->rentang, 'dari' => $this->mulaiTren(), 'sampai' => $this->hari()],
+        ];
     }
 
     /** @return array{jenis: string, tanggal: string} */

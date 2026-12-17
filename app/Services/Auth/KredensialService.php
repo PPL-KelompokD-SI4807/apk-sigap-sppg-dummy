@@ -130,7 +130,7 @@ class KredensialService
         }
 
         $permintaan = $this->permintaan->disetujuiUntuk($user)
-            ?? throw GalatAuth::respons(409, GalatAuth::RESET_BELUM_DISETUJUI, 'Permintaan reset password belum disetujui Admin atau sudah kedaluwarsa.');
+            ?? throw GalatAuth::respons(GalatAuth::inti(409, GalatAuth::RESET_BELUM_DISETUJUI, 'Permintaan reset password belum disetujui Admin atau sudah kedaluwarsa.'));
 
         return $this->token->buat($user, $praLogin, TantanganToken::TUJUAN_RESET_PASSWORD, $deviceHash, [
             'password_hash' => Hash::make($passwordBaru),
@@ -249,7 +249,7 @@ class KredensialService
 
             $pesan = 'Password lama salah.';
 
-            throw GalatAuth::respons(422, GalatAuth::KREDENSIAL_SALAH, $pesan, ['password_lama' => [$pesan]], ['sisa_percobaan' => $maks - $gagal]);
+            throw GalatAuth::respons(GalatAuth::inti(422, GalatAuth::KREDENSIAL_SALAH, $pesan), GalatAuth::detail(errors: ['password_lama' => [$pesan]], tambahan: ['sisa_percobaan' => $maks - $gagal]));
         }
 
         $jumlah = DB::transaction(function () use ($user, $passwordBaru, $tokenIni, $perangkatId): int {
@@ -457,7 +457,7 @@ class KredensialService
         $hash = (string) ($payload['password_hash'] ?? '');
 
         if ($permintaan === null || $hash === '' || $permintaan->id !== ($payload['permintaan_id'] ?? null)) {
-            throw GalatAuth::respons(409, GalatAuth::RESET_BELUM_DISETUJUI, 'Permintaan reset password tidak berlaku lagi. Ajukan permintaan baru.');
+            throw GalatAuth::respons(GalatAuth::inti(409, GalatAuth::RESET_BELUM_DISETUJUI, 'Permintaan reset password tidak berlaku lagi. Ajukan permintaan baru.'));
         }
 
         User::withoutGlobalScopes()->lockForUpdate()->findOrFail($user->getKey())->forceFill([
@@ -473,11 +473,11 @@ class KredensialService
     private function tolakDev(User $user, PersonalAccessToken $praLogin): void
     {
         if (in_array(SesiService::ABILITY_DEV, (array) $praLogin->abilities, true)) {
-            throw GalatAuth::respons(403, GalatAuth::DEV_BYPASS, 'Login kredensial tidak tersedia untuk akun demo bypass. Gunakan akun Telegram sungguhan.');
+            throw GalatAuth::respons(GalatAuth::inti(403, GalatAuth::DEV_BYPASS, 'Login kredensial tidak tersedia untuk akun demo bypass. Gunakan akun Telegram sungguhan.'));
         }
 
         if (! in_array(SesiService::ABILITY_PRA_LOGIN, (array) $praLogin->abilities, true) || (int) $praLogin->tokenable_id !== (int) $user->getKey()) {
-            throw GalatAuth::respons(403, GalatAuth::BUKAN_PRA_LOGIN, 'Token pra-login tidak valid. Buka ulang Mini App.');
+            throw GalatAuth::respons(GalatAuth::inti(403, GalatAuth::BUKAN_PRA_LOGIN, 'Token pra-login tidak valid. Buka ulang Mini App.'));
         }
     }
 }

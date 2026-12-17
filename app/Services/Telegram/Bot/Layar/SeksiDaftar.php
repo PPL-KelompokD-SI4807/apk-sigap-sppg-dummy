@@ -3,6 +3,7 @@
 namespace App\Services\Telegram\Bot\Layar;
 
 use App\Models\User;
+use App\Services\Telegram\TelegramBotService;
 use Closure;
 
 /**
@@ -30,5 +31,36 @@ final class SeksiDaftar
     public function argumenUntuk(User $user): array
     {
         return $this->argumen instanceof Closure ? ($this->argumen)($user) : $this->argumen;
+    }
+
+    /**
+     * Isi seksi ini dari hasil tool baca: baris teks ter-escape, ada-tidaknya halaman berikutnya, dan
+     * baris mentah (untuk tombol aksi). $berhalaman = layar satu seksi berhalaman; selain itu judul
+     * seksi ditampilkan. Null bila hasil null (tool tidak tersedia bagi peran ini).
+     *
+     * @param  array{baris: list<array<string, mixed>>, ada_lagi: bool}|null  $hasil
+     * @return array{list<string>, bool, list<array<string, mixed>>}|null
+     */
+    public function isiDariHasil(?array $hasil, bool $berhalaman): ?array
+    {
+        if ($hasil === null) {
+            return null;
+        }
+
+        $isi = $berhalaman ? [] : ["\n<b>".TelegramBotService::escapeHtml($this->judul).'</b>'];
+
+        if ($hasil['baris'] === []) {
+            $isi[] = TelegramBotService::escapeHtml($this->kosong ?? 'Tidak ada data.');
+        }
+
+        foreach ($hasil['baris'] as $baris) {
+            $isi[] = '- '.TelegramBotService::escapeHtml(($this->format)($baris));
+        }
+
+        if ($hasil['ada_lagi'] && ! $berhalaman) {
+            $isi[] = '<i>Masih ada data lain. Lihat di Mini App.</i>';
+        }
+
+        return [$isi, $hasil['ada_lagi'], $hasil['baris']];
     }
 }

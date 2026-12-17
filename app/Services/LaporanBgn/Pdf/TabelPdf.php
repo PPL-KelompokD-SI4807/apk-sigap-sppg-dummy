@@ -20,15 +20,25 @@ final class TabelPdf
      * @param  list<float>  $lebar  lebar kolom (mm)
      * @param  list<string>  $rata  'L'|'C'|'R' per kolom
      */
+    private readonly float $ukuran;
+
+    private readonly float $tinggiBaris;
+
+    private readonly float $pad;
+
+    private readonly ?float $ukuranKepala;
+
+    /** @param array{ukuran?: float, tinggiBaris?: float, pad?: float, ukuranKepala?: ?float} $opsi */
     public function __construct(
         private readonly LaporanPdf $pdf,
         private readonly array $lebar,
         private readonly array $rata,
-        private readonly float $ukuran = 8.5,
-        private readonly float $tinggiBaris = 4.2,
-        private readonly float $pad = 1.1,
-        private readonly ?float $ukuranKepala = null,
+        array $opsi = [],
     ) {
+        [$this->ukuran, $this->tinggiBaris, $this->pad, $this->ukuranKepala] = array_values(array_merge(
+            ['ukuran' => 8.5, 'tinggiBaris' => 4.2, 'pad' => 1.1, 'ukuranKepala' => null],
+            $opsi,
+        ));
         $this->x0 = $pdf->GetX();
     }
 
@@ -89,7 +99,7 @@ final class TabelPdf
         foreach ($spek as $c) {
             $xs = $this->x0 + array_sum(array_slice($this->lebar, 0, $c['kolom']));
             $this->pdf->Rect($xs, $y, $c['w'], $h, $isi ? 'DF' : 'D');
-            $this->tulisSel($xs, $y + $this->pad / 2, $c['w'], $c['baris'], $c['rata']);
+            $this->tulisSel(['x' => $xs, 'y' => $y + $this->pad / 2, 'w' => $c['w'], 'baris' => $c['baris'], 'rata' => $c['rata']]);
         }
 
         $this->pdf->SetXY($this->x0, $y + $h);
@@ -102,9 +112,10 @@ final class TabelPdf
 
     // ------------------------------------------------------------------ internal
 
-    /** @param list<string> $baris */
-    private function tulisSel(float $x, float $y, float $w, array $baris, string $rata): void
+    /** @param array{x: float, y: float, w: float, baris: list<string>, rata: string} $sel */
+    private function tulisSel(array $sel): void
     {
+        ['x' => $x, 'y' => $y, 'w' => $w, 'baris' => $baris, 'rata' => $rata] = $sel;
         foreach ($baris as $i => $b) {
             $this->pdf->SetXY($x + $this->pad, $y + $i * $this->tinggiBaris);
             $this->pdf->Cell($w - 2 * $this->pad, $this->tinggiBaris, $b, 0, 0, $rata);
@@ -182,7 +193,7 @@ final class TabelPdf
             $this->pdf->Rect($x, $y, $c['w'], $h, 'DF');
             $baris = $this->bungkus($c['t'], $c['w']);
             $mulai = $y + max($this->pad / 2, ($h - count($baris) * $this->tinggiBaris) / 2);
-            $this->tulisSel($x, $mulai, $c['w'], $baris, 'C');
+            $this->tulisSel(['x' => $x, 'y' => $mulai, 'w' => $c['w'], 'baris' => $baris, 'rata' => 'C']);
         }
 
         $this->pdf->SetXY($this->x0, $y0 + array_sum($this->tinggiKepala));

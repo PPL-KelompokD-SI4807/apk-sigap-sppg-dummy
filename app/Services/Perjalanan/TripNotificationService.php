@@ -4,34 +4,23 @@ namespace App\Services\Perjalanan;
 
 use App\Enums\Role;
 use App\Enums\StatusJadwalDistribusi;
-use App\Enums\StatusKirim;
 use App\Enums\StatusPerjalanan;
 use App\Events\DistribusiDiterima;
 use App\Events\PerjalananDimulai;
-use App\Events\PerjalananTerlambat;
-use App\Events\PerjalananTiba;
 use App\Models\JadwalDistribusi;
 use App\Models\NotifikasiPerjalanan;
-use App\Models\Scopes\SppgScope;
 use App\Models\TitikLayanan;
 use App\Models\User;
 use App\Services\Notification\StatusKirimPic;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
-use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Logika bisnis Notifikasi Perjalanan Mobil (FR-12).
- *
- * Estimasi tiba (zona waktu config('operasional.timezone') = Asia/Jakarta):
- *   1. manual   : estimasi_menit dari input pengguna;
- *   2. jarak    : ceil(jarak_km / kecepatan_rata_rata_kmj * 60) + buffer_menit (jarak_km > 0);
- *   3. jadwal   : jam_rencana_tiba - jam_berangkat pada jadwal distribusi (bila positif);
- *   4. default  : durasi_default_menit.
- *   Sumber 2-4 dibatasi ke [durasi_minimum_menit, durasi_maksimum_menit].
- *   estimasi_tiba = waktu_berangkat + durasi_menit.
+ * Logika bisnis Notifikasi Perjalanan Mobil (FR-12). Estimasi tiba dihitung
+ * PenghitungEstimasiPerjalanan; pencatatan baris oleh PencatatPerjalanan; transisi status oleh
+ * PengubahStatusPerjalanan; deteksi keterlambatan oleh DetektorKeterlambatanPerjalanan.
  *
  * Service ini hanya memancarkan event (PerjalananDimulai/Tiba/Terlambat/DistribusiDiterima); tidak mengirim pesan
  * (listener KirimNotifikasiDomain menjadwalkan job SendTelegramNotification di antrean).
@@ -42,13 +31,13 @@ use Illuminate\Validation\ValidationException;
  */
 class TripNotificationService
 {
-    public const SUMBER_MANUAL = 'manual';
+    public const SUMBER_MANUAL = EstimasiTiba::SUMBER_MANUAL;
 
-    public const SUMBER_JARAK = 'jarak';
+    public const SUMBER_JARAK = EstimasiTiba::SUMBER_JARAK;
 
-    public const SUMBER_JADWAL = 'jadwal';
+    public const SUMBER_JADWAL = EstimasiTiba::SUMBER_JADWAL;
 
-    public const SUMBER_DEFAULT = 'default';
+    public const SUMBER_DEFAULT = EstimasiTiba::SUMBER_DEFAULT;
 
     public const PESAN_PETUGAS_LAIN = 'Jadwal distribusi ini ditugaskan kepada petugas lain.';
 
@@ -78,31 +67,9 @@ class TripNotificationService
     /**
      * @return array{menit: int, tiba: Carbon, sumber: string}
      */
-    public function hitungEstimasi(JadwalDistribusi $jadwal, TitikLayanan $titik, CarbonInterface $berangkat, ?int $manualMenit = null): array
+    public function hitungEstimasi(JadwalDistribusi $jadwal, TitikLayanan $titik, MasukanEstimasi $masukan): array
     {
-        $berangkat = Carbon::instance($berangkat)->setTimezone($this->zona());
-        $cfg = config('operasional.perjalanan');
-
-        if ($manualMenit !== null) {
-            $menit = $manualMenit;
-            $sumber = self::SUMBER_MANUAL;
-        } elseif ($titik->jarak_km !== null && (float) $titik->jarak_km > 0) {
-            $kecepatan = max(1.0, (float) $cfg['kecepatan_rata_rata_kmj']);
-            $menit = (int) ceil(((float) $titik->jarak_km / $kecepatan) * 60) + (int) $cfg['buffer_menit'];
-            $sumber = self::SUMBER_JARAK;
-        } elseif (($selisih = $this->selisihJadwal($jadwal)) !== null) {
-            $menit = $selisih;
-            $sumber = self::SUMBER_JADWAL;
-        } else {
-            $menit = (int) $cfg['durasi_default_menit'];
-            $sumber = self::SUMBER_DEFAULT;
-        }
-
-        if ($sumber !== self::SUMBER_MANUAL) {
-            $menit = max((int) $cfg['durasi_minimum_menit'], min((int) $cfg['durasi_maksimum_menit'], $menit));
-        }
-
-        return ['menit' => $menit, 'tiba' => $berangkat->copy()->addMinutes($menit), 'sumber' => $sumber];
+        return (new PenghitungEstimasiPerjalanan($this->zona()))->hitung($jadwal, $titik, $masukan)->keArray();
     }
 
     /**
@@ -110,74 +77,38 @@ class TripNotificationService
      *
      * @return array{waktu_berangkat: Carbon, estimasi_tiba: Carbon, estimasi_menit: int, estimasi_sumber: string, penerima: string, pesan: string}
      */
-    public function pratinjau(JadwalDistribusi $jadwal, ?CarbonInterface $berangkat = null, ?int $manualMenit = null): array
+    public function pratinjau(JadwalDistribusi $jadwal, ?OpsiBerangkat $opsi = null): array
     {
         $this->pastikanBisaBerangkat($jadwal);
-
-        $titik = $jadwal->titikLayanan;
-        $berangkat = $berangkat !== null ? Carbon::instance($berangkat)->setTimezone($this->zona()) : $this->sekarang();
-        $estimasi = $this->hitungEstimasi($jadwal, $titik, $berangkat, $manualMenit);
+        $penghitung = new PenghitungEstimasiPerjalanan($this->zona());
+        $rencana = (new PencatatPerjalanan($penghitung, $this->zona()))->rencana($jadwal, $opsi ?? new OpsiBerangkat);
 
         return [
-            'waktu_berangkat' => $berangkat,
-            'estimasi_tiba' => $estimasi['tiba'],
-            'estimasi_menit' => $estimasi['menit'],
-            'estimasi_sumber' => $estimasi['sumber'],
-            'penerima' => $titik->picTerhubung() ? 'pic' : 'kepala_sppg',
-            'pesan' => $this->susunPesan($jadwal, $titik, $berangkat, $estimasi['tiba'], $estimasi['menit']),
+            'waktu_berangkat' => $rencana->berangkat,
+            ...$this->ringkasanEstimasi($rencana->estimasi),
+            'penerima' => $rencana->titik->picTerhubung() ? 'pic' : 'kepala_sppg',
+            'pesan' => $penghitung->susunPesan($jadwal, $rencana->titik, $rencana),
         ];
     }
 
-    /**
-     * Mulai perjalanan: catat notifikasi berstatus "berangkat" lalu pancarkan PerjalananDimulai.
-     *
-     * @param  (Closure(NotifikasiPerjalanan): void)|null  $setelahSimpan  dijalankan setelah baris disimpan dan SEBELUM event
-     *                                                                     dipancarkan, di transaksi yang sama (mis. jejak audit Bot); galat di sini membatalkan
-     *                                                                     seluruh perjalanan tanpa event/notifikasi. REST tidak memakainya.
-     */
-    public function mulai(User $pemicu, JadwalDistribusi $jadwal, ?CarbonInterface $berangkat = null, ?int $manualMenit = null, ?Closure $setelahSimpan = null): NotifikasiPerjalanan
+    /** Mulai perjalanan: catat notifikasi berstatus "berangkat" lalu pancarkan PerjalananDimulai. */
+    public function mulai(User $pemicu, JadwalDistribusi $jadwal, ?OpsiBerangkat $opsi = null): NotifikasiPerjalanan
     {
-        return DB::transaction(function () use ($pemicu, $jadwal, $berangkat, $manualMenit, $setelahSimpan) {
+        $opsi ??= new OpsiBerangkat;
+
+        return DB::transaction(function () use ($pemicu, $jadwal, $opsi) {
             // Kunci baris jadwal agar dua pemicu bersamaan tidak membuat perjalanan ganda.
-            $jadwal = JadwalDistribusi::query()->whereKey($jadwal->getKey())->lockForUpdate()->firstOrFail();
+            $jadwal = $this->kunciJadwal((int) $jadwal->getKey());
             // Jaring pengaman jalur non-REST (bot/AI): penugasan diperiksa pada baris yang sudah dikunci.
             if (! self::bolehMemicu($pemicu, $jadwal)) {
                 throw ValidationException::withMessages(['jadwal_distribusi_id' => [self::PESAN_PETUGAS_LAIN]]);
             }
             $this->pastikanBisaBerangkat($jadwal);
 
-            $titik = $jadwal->titikLayanan;
-            $berangkat = $berangkat !== null ? Carbon::instance($berangkat)->setTimezone($this->zona()) : $this->sekarang();
-            $estimasi = $this->hitungEstimasi($jadwal, $titik, $berangkat, $manualMenit);
-            $pic = $titik->picTerhubung();
+            $notifikasi = (new PencatatPerjalanan(new PenghitungEstimasiPerjalanan($this->zona()), $this->zona()))->catat($pemicu, $jadwal, $opsi);
 
-            $notifikasi = new NotifikasiPerjalanan;
-            $notifikasi->forceFill(['sppg_id' => $jadwal->sppg_id]);
-            $notifikasi->fill([
-                'jadwal_distribusi_id' => $jadwal->id,
-                'titik_layanan_id' => $titik->id,
-                'dipicu_oleh' => $pemicu->getKey(),
-                'penerima_chat_id' => $pic ? $titik->pic_telegram_chat_id : null,
-                'dialihkan_ke_kepala' => ! $pic,
-                // FR-12: PIC belum terhubung -> dialihkan ke Kepala SPPG dan dicatat "tidak terkirim".
-                'status_kirim' => $pic ? StatusKirim::Menunggu : StatusKirim::TidakTerkirim,
-                'status_perjalanan' => StatusPerjalanan::Berangkat,
-                'waktu_berangkat' => $berangkat,
-                'estimasi_tiba' => $estimasi['tiba'],
-                'estimasi_menit' => $estimasi['menit'],
-                'estimasi_sumber' => $estimasi['sumber'],
-                'pesan' => $this->susunPesan($jadwal, $titik, $berangkat, $estimasi['tiba'], $estimasi['menit']),
-            ]);
-            $notifikasi->save();
-
-            // Satu transaksi: memicu dari jadwal "siap" ikut membuat jadwal "berangkat" (tanpa pesan kedua).
-            if ($jadwal->status === StatusJadwalDistribusi::Siap) {
-                $jadwal->status = StatusJadwalDistribusi::Berangkat;
-                $jadwal->save();
-            }
-
-            if ($setelahSimpan !== null) {
-                $setelahSimpan($notifikasi);
+            if ($opsi->setelahSimpan !== null) {
+                ($opsi->setelahSimpan)($notifikasi);
             }
 
             event(PerjalananDimulai::dari($notifikasi));
@@ -198,7 +129,7 @@ class TripNotificationService
     public function berangkatkanDariJadwal(User $pemicu, JadwalDistribusi $jadwal): ?NotifikasiPerjalanan
     {
         return DB::transaction(function () use ($pemicu, $jadwal) {
-            $kunci = JadwalDistribusi::query()->whereKey($jadwal->getKey())->lockForUpdate()->firstOrFail();
+            $kunci = $this->kunciJadwal((int) $jadwal->getKey());
 
             if (! self::bolehMemicu($pemicu, $kunci)) {
                 throw ValidationException::withMessages(['status' => [self::PESAN_PETUGAS_LAIN]]);
@@ -250,84 +181,22 @@ class TripNotificationService
         event(DistribusiDiterima::dari($jadwal, $waktuTerima));
     }
 
-    /**
-     * Ubah status sesuai transisi valid. Tiba memancarkan PerjalananTiba.
-     */
+    /** Ubah status sesuai transisi valid. Tiba memancarkan PerjalananTiba. */
     public function ubahStatus(NotifikasiPerjalanan $notifikasi, StatusPerjalanan $tujuan, ?string $alasan = null): NotifikasiPerjalanan
     {
-        return DB::transaction(function () use ($notifikasi, $tujuan, $alasan) {
-            $notifikasi = NotifikasiPerjalanan::query()->whereKey($notifikasi->getKey())->lockForUpdate()->firstOrFail();
-            $asal = $notifikasi->status_perjalanan;
-
-            if (! $asal->bolehKe($tujuan)) {
-                throw ValidationException::withMessages([
-                    'status' => ["Status perjalanan tidak dapat diubah dari {$asal->label()} ke {$tujuan->label()}."],
-                ]);
-            }
-
-            $alasan = $alasan === null ? null : trim($alasan);
-
-            if ($tujuan === StatusPerjalanan::Dibatalkan && ($alasan === null || $alasan === '')) {
-                throw ValidationException::withMessages(['alasan' => ['Alasan pembatalan wajib diisi.']]);
-            }
-
-            $notifikasi->status_perjalanan = $tujuan;
-
-            if ($tujuan === StatusPerjalanan::Tiba) {
-                $notifikasi->waktu_tiba = $this->sekarang();
-            } elseif ($tujuan === StatusPerjalanan::Dibatalkan) {
-                $notifikasi->waktu_dibatalkan = $this->sekarang();
-                $notifikasi->alasan_batal = $alasan;
-            }
-
-            $notifikasi->save();
-
-            if ($tujuan === StatusPerjalanan::Tiba) {
-                event(PerjalananTiba::dari($notifikasi));
-            }
-
-            return $notifikasi;
-        });
+        return (new PengubahStatusPerjalanan($this->zona()))->ubah($notifikasi, $tujuan, $alasan);
     }
 
     /**
-     * Tandai perjalanan aktif yang estimasinya terlewati. Sekali per perjalanan (penanda
-     * terlambat_dideteksi_pada di-set atomik sehingga pemindai paralel tidak menggandakan event).
+     * Tandai perjalanan aktif yang estimasinya terlewati (sekali per perjalanan).
      *
      * @return int jumlah perjalanan yang baru ditandai terlambat
      */
     public function deteksiKeterlambatan(?CarbonInterface $sekarang = null): int
     {
         $sekarang = $sekarang !== null ? Carbon::instance($sekarang)->setTimezone($this->zona()) : $this->sekarang();
-        $jumlah = 0;
 
-        $ids = NotifikasiPerjalanan::query()->withoutGlobalScope(SppgScope::class)
-            ->aktif()
-            ->whereNull('terlambat_dideteksi_pada')
-            ->where('estimasi_tiba', '<', $sekarang)
-            ->orderBy('id')
-            ->pluck('id');
-
-        foreach ($ids as $id) {
-            $diperbarui = NotifikasiPerjalanan::query()->withoutGlobalScope(SppgScope::class)
-                ->whereKey($id)
-                ->aktif()
-                ->whereNull('terlambat_dideteksi_pada')
-                ->update(['terlambat_dideteksi_pada' => $sekarang]);
-
-            if ($diperbarui !== 1) {
-                continue;
-            }
-
-            $notifikasi = NotifikasiPerjalanan::query()->withoutGlobalScope(SppgScope::class)->with('titikLayanan')->find($id);
-
-            if ($notifikasi !== null) {
-                event(PerjalananTerlambat::dari($notifikasi));
-                $jumlah++;
-            }
-        }
-
-        return $jumlah;
+        return (new DetektorKeterlambatanPerjalanan)->deteksi($sekarang);
     }
 
     /** @throws ValidationException */
@@ -343,7 +212,7 @@ class TripNotificationService
             throw $galat('Titik layanan tujuan jadwal distribusi tidak ditemukan.');
         }
 
-        if ($jadwal->jadwalProduksi === null || ! $jadwal->jadwalProduksi->isLayakDistribusi()) {
+        if (! $this->mutuLayak($jadwal)) {
             throw $galat('Hasil pemeriksaan mutu batch produksi belum Layak, keberangkatan ditolak.');
         }
 
@@ -354,30 +223,23 @@ class TripNotificationService
         }
     }
 
-    private function selisihJadwal(JadwalDistribusi $jadwal): ?int
+    /** @return array{estimasi_tiba: Carbon, estimasi_menit: int, estimasi_sumber: string} */
+    private function ringkasanEstimasi(EstimasiTiba $estimasi): array
     {
-        if (blank($jadwal->jam_berangkat) || blank($jadwal->jam_rencana_tiba)) {
-            return null;
-        }
-
-        $mulai = Carbon::parse('1970-01-01 '.$jadwal->jam_berangkat);
-        $tiba = Carbon::parse('1970-01-01 '.$jadwal->jam_rencana_tiba);
-        $selisih = (int) $mulai->diffInMinutes($tiba, false);
-
-        return $selisih > 0 ? $selisih : null;
+        return [
+            'estimasi_tiba' => $estimasi->tiba,
+            'estimasi_menit' => $estimasi->menit,
+            'estimasi_sumber' => $estimasi->sumber,
+        ];
     }
 
-    private function susunPesan(JadwalDistribusi $jadwal, TitikLayanan $titik, CarbonInterface $berangkat, CarbonInterface $tiba, int $menit): string
+    private function mutuLayak(JadwalDistribusi $jadwal): bool
     {
-        $kendaraan = $jadwal->armada?->plat_nomor !== null ? 'Mobil '.$jadwal->armada->plat_nomor : 'Mobil SPPG';
+        return $jadwal->jadwalProduksi !== null && $jadwal->jadwalProduksi->isLayakDistribusi();
+    }
 
-        return sprintf(
-            '%s berangkat menuju %s pukul %s WIB, estimasi tiba %s WIB (%d menit).',
-            $kendaraan,
-            $titik->nama,
-            $berangkat->format('H:i'),
-            $tiba->format('H:i'),
-            $menit,
-        );
+    private function kunciJadwal(int $id): JadwalDistribusi
+    {
+        return JadwalDistribusi::query()->whereKey($id)->lockForUpdate()->firstOrFail();
     }
 }

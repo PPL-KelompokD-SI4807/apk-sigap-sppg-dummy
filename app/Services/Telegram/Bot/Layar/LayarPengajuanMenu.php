@@ -66,6 +66,6 @@ final class LayarPengajuanMenu extends LayarModulDasar
             $isi[] = 'Belum ada pengajuan menu.';
         }
 
-        return $this->susun($user, $sppgId, $konteks, $isi, true, (bool) ($hasil['ada_lagi'] ?? false));
+        return $this->susun($konteks->untuk($user, $sppgId), $isi, OpsiSusunLayar::berhalaman((bool) ($hasil['ada_lagi'] ?? false)));
     }
 }

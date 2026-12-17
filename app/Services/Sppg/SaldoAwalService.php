@@ -31,24 +31,32 @@ class SaldoAwalService
             }
 
             $kunci->forceFill($baru)->save();
-
-            $request = App::runningInConsole() && ! App::runningUnitTests() ? null : request();
-            $log = new AuditLog;
-            $log->forceFill([
-                'sppg_id' => $kunci->getKey(),
-                'user_id' => $pengguna->getKey(),
-                'event' => 'saldo_awal_diubah',
-                'auditable_type' => $kunci->getMorphClass(),
-                'auditable_id' => $kunci->getKey(),
-                'old_values' => $lama,
-                'new_values' => $baru,
-                'ip' => $request?->ip(),
-                'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 512) : null,
-                'sumber' => AuditLog::currentSource() ?? ($request ? 'web' : 'sistem'),
-            ]);
-            $log->save();
+            $this->catatAudit($pengguna, $kunci, $lama, $baru);
 
             return $kunci;
         });
+    }
+
+    /**
+     * @param  array{saldo_awal: ?int, saldo_awal_tanggal: ?string}  $lama
+     * @param  array{saldo_awal: int, saldo_awal_tanggal: string}  $baru
+     */
+    private function catatAudit(User $pengguna, Sppg $kunci, array $lama, array $baru): void
+    {
+        $request = App::runningInConsole() && ! App::runningUnitTests() ? null : request();
+        $log = new AuditLog;
+        $log->forceFill([
+            'sppg_id' => $kunci->getKey(),
+            'user_id' => $pengguna->getKey(),
+            'event' => 'saldo_awal_diubah',
+            'auditable_type' => $kunci->getMorphClass(),
+            'auditable_id' => $kunci->getKey(),
+            'old_values' => $lama,
+            'new_values' => $baru,
+            'ip' => $request?->ip(),
+            'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 512) : null,
+            'sumber' => AuditLog::currentSource() ?? ($request ? 'web' : 'sistem'),
+        ]);
+        $log->save();
     }
 }

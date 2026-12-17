@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Armada;
 
+use App\Http\Requests\Concerns\AturanStoreUpdate;
 use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Concerns\ResolvesTargetSppg;
 use App\Models\Pengemudi;
@@ -16,28 +17,24 @@ use Illuminate\Validation\Validator;
  */
 abstract class PengemudiRequest extends FormRequest
 {
-    use HasAiDraftId, ResolvesTargetSppg;
+    use AturanStoreUpdate, HasAiDraftId, ResolvesTargetSppg;
 
     abstract protected function creating(): bool;
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $req = $this->creating() ? 'required' : 'sometimes';
+        $req = $this->reqWajib($this->creating());
 
         $rules = [
-            'nama' => [$req, 'string', 'max:255'],
+            'nama' => $this->teksWajib($req),
             'no_hp' => ['nullable', new NomorTelepon],
             'no_sim' => ['nullable', 'string', 'regex:/^[A-Za-z0-9 \-]{8,20}$/'],
             'sim_berlaku_hingga' => ['nullable', 'date_format:Y-m-d'],
-            'is_active' => ['sometimes', 'boolean'],
+            'is_active' => $this->booleanOpsional(),
         ];
 
-        if ($this->creating()) {
-            $rules['sppg_id'] = $this->sppgRule();
-        }
-
-        return $rules + $this->aiDraftRules();
+        return $this->aturanDenganSppg($rules, $this->creating()) + $this->aiDraftRules();
     }
 
     /** @return list<callable> */

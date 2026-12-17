@@ -3,6 +3,7 @@
 namespace App\Http\Requests\BuktiDistribusi;
 
 use App\Enums\Role;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use Illuminate\Validation\Validator;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Validation\Validator;
  */
 trait BuktiDistribusiRules
 {
+    use HasAiDraftId;
+
     /** @return array<string, list<mixed>> */
     protected function aturanIsi(bool $wajib): array
     {
@@ -33,13 +36,20 @@ trait BuktiDistribusiRules
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'foto' => [$wajib ? 'required' : 'sometimes', 'file', 'max:'.$maksKb],
             'berita_acara' => ['sometimes', 'nullable', 'file', 'max:'.$maksKb],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 
-    /** Porsi diterima <= dikirim; selisih wajib dijelaskan (catatan_selisih). */
-    protected function periksaPorsi(Validator $validator, ?int $porsiDikirim, mixed $porsiDiterima, mixed $catatanSelisih): void
+    /**
+     * Porsi diterima <= dikirim; selisih wajib dijelaskan (catatan_selisih).
+     *
+     * @param  array{porsi_diterima: mixed, catatan_selisih: mixed}  $isian nilai efektif (input atau nilai tersimpan)
+     */
+    protected function periksaPorsi(Validator $validator, ?int $porsiDikirim, array $isian): void
     {
+        $porsiDiterima = $isian['porsi_diterima'];
+        $catatanSelisih = $isian['catatan_selisih'];
+
         if ($porsiDikirim === null || ! is_numeric($porsiDiterima)) {
             return;
         }

@@ -5,6 +5,8 @@ namespace App\Http\Requests\Jadwal;
 use App\Enums\RelawanUnit;
 use App\Enums\Role;
 use App\Enums\StatusJadwalDistribusi;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\JadwalDistribusi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -12,6 +14,8 @@ use Illuminate\Validation\Rule;
 /** Aturan jadwal distribusi (satu sumber; store, update, dan dry-run draf Agen AI). */
 class StoreJadwalDistribusiRequest extends FormRequest
 {
+    use AturanStoreUpdate, HasAiDraftId;
+
     protected function jadwal(): ?JadwalDistribusi
     {
         $jadwal = $this->route('jadwal_distribusi');
@@ -24,7 +28,7 @@ class StoreJadwalDistribusiRequest extends FormRequest
     {
         $jadwal = $this->jadwal();
 
-        return $jadwal !== null ? $this->user()->can('update', $jadwal) : $this->user()->can('create', JadwalDistribusi::class);
+        return $this->otorisasiStoreUpdate($jadwal, JadwalDistribusi::class);
     }
 
     /** @return array<string, mixed> */
@@ -33,7 +37,7 @@ class StoreJadwalDistribusiRequest extends FormRequest
         $jadwal = $this->jadwal();
         $sppgId = $jadwal?->sppg_id ?? $this->user()->sppg_id;
         $buat = $jadwal === null;
-        $wajib = $buat ? 'required' : 'sometimes';
+        $wajib = $this->reqWajib($buat);
         $ada = fn (string $tabel) => Rule::exists($tabel, 'id')->where('sppg_id', $sppgId)->whereNull('deleted_at');
 
         return ($buat ? ['jadwal_produksi_id' => ['required', 'integer', $ada('jadwal_produksis')]] : []) + [
@@ -53,8 +57,8 @@ class StoreJadwalDistribusiRequest extends FormRequest
             'jumlah_porsi' => [$wajib, 'integer', 'min:1', 'max:1000000'],
             'status' => $buat ? ['sometimes', Rule::in([StatusJadwalDistribusi::Menunggu->value])] : ['sometimes', Rule::enum(StatusJadwalDistribusi::class)],
             'catatan' => ['nullable', 'string', 'max:2000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
-        ] + ($buat ? [] : ['versi' => ['sometimes', 'integer', 'min:1']]);
+            ...$this->aiDraftRules(),
+        ] + $this->aturanVersi($buat);
     }
 
     /** @return array<string, string> */

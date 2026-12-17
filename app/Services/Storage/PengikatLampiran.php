@@ -46,36 +46,20 @@ class PengikatLampiran
         $lampirans = Lampiran::query()->withoutGlobalScope(SppgScope::class)
             ->whereIn('id', $ids)->lockForUpdate()->get()->keyBy('id');
 
+        $syarat = [
+            'uploadedBy' => (int) $pengguna->getKey(),
+            'sppgId' => (int) $induk->getAttribute('sppg_id'),
+            'modul' => $modul,
+            'kategori' => $kategori,
+        ];
+
         foreach ($ids as $id) {
-            /** @var Lampiran|null $l */
-            $l = $lampirans->get($id);
-
-            $sah = $l !== null
-                && (int) $l->uploaded_by === (int) $pengguna->getKey()
-                && (int) $l->sppg_id === (int) $induk->getAttribute('sppg_id')
-                && $l->lampiranable_type === null
-                && $l->lampiranable_id === null
-                && $l->modul === $modul
-                && (! is_array($kategori) || in_array($l->kategori, $kategori, true));
-
-            if (! $sah) {
+            if (! $this->sah($lampirans->get($id), $syarat)) {
                 throw ValidationException::withMessages(['lampiran_ids' => [self::PESAN]]);
             }
         }
 
-        // Kunci baris induk: dua update bersamaan tidak sama-sama lolos batas jumlah.
-        $induk->newQueryWithoutScopes()->whereKey($induk->getKey())->lockForUpdate()->first();
-
-        $ada = Lampiran::query()->withoutGlobalScope(SppgScope::class)
-            ->where('lampiranable_type', $induk->getMorphClass())
-            ->where('lampiranable_id', $induk->getKey())
-            ->count();
-
-        if ($ada + count($ids) > $maks) {
-            throw ValidationException::withMessages([
-                'lampiran_ids' => ["Jumlah lampiran maksimal {$maks} per data (sudah ada {$ada})."],
-            ]);
-        }
+        $this->pastikanBatas($induk, count($ids), $maks);
 
         $terikat = Lampiran::query()->withoutGlobalScope(SppgScope::class)
             ->whereIn('id', $ids)
@@ -91,5 +75,34 @@ class PengikatLampiran
         }
 
         $induk->unsetRelation('lampirans');
+    }
+
+    /** @param array{uploadedBy: int, sppgId: int, modul: string, kategori: mixed} $syarat */
+    private function sah(?Lampiran $l, array $syarat): bool
+    {
+        return $l !== null
+            && (int) $l->uploaded_by === $syarat['uploadedBy']
+            && (int) $l->sppg_id === $syarat['sppgId']
+            && $l->lampiranable_type === null
+            && $l->lampiranable_id === null
+            && $l->modul === $syarat['modul']
+            && (! is_array($syarat['kategori']) || in_array($l->kategori, $syarat['kategori'], true));
+    }
+
+    private function pastikanBatas(Model $induk, int $baru, int $maks): void
+    {
+        // Kunci baris induk: dua update bersamaan tidak sama-sama lolos batas jumlah.
+        $induk->newQueryWithoutScopes()->whereKey($induk->getKey())->lockForUpdate()->first();
+
+        $ada = Lampiran::query()->withoutGlobalScope(SppgScope::class)
+            ->where('lampiranable_type', $induk->getMorphClass())
+            ->where('lampiranable_id', $induk->getKey())
+            ->count();
+
+        if ($ada + $baru > $maks) {
+            throw ValidationException::withMessages([
+                'lampiran_ids' => ["Jumlah lampiran maksimal {$maks} per data (sudah ada {$ada})."],
+            ]);
+        }
     }
 }

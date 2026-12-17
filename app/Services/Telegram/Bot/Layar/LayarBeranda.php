@@ -60,7 +60,8 @@ final class LayarBeranda extends LayarBacaDasar
         $registry = app(BotLayarRegistry::class);
         $e = TelegramBotService::escapeHtml(...);
         $zona = (string) config('operasional.timezone', 'Asia/Jakarta');
-        $nama = $sppgId === null ? null : Sppg::query()->withoutGlobalScopes()->whereKey($sppgId)->value('nama');
+        $kueriNama = Sppg::query()->withoutGlobalScopes();
+        $nama = $sppgId === null ? null : $kueriNama->whereKey($sppgId)->value('nama');
 
         $teks = ['<b>Menu SiGAP</b>'.($nama === null ? '' : ' - <b>'.$e((string) $nama).'</b>')];
 
@@ -112,6 +113,6 @@ final class LayarBeranda extends LayarBacaDasar
             }
         }
 
-        return new BotLayar(implode("\n", $teks), ['inline_keyboard' => $baris], true, true);
+        return new BotLayar(implode("\n", $teks), ['inline_keyboard' => $baris], true)->terlindungi();
     }
 }

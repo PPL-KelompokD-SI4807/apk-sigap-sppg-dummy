@@ -15,6 +15,7 @@ use App\Services\Ai\AiAgentService;
 use App\Services\Ai\AiInput;
 use App\Services\Ai\Drafts\GalatDraf;
 use App\Services\Ai\Llm\FakeLlmClient;
+use App\Services\Ai\Llm\IntiGalatLlm;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmException;
 use App\Services\Ai\Llm\LlmResponse;
@@ -523,7 +524,7 @@ class AiAgentServiceTest extends MasterApiTestCase
 
     public function test_llm_gagal_memberi_fallback_formulir_manual(): void
     {
-        $this->llm->push(new LlmException('Layanan LLM tidak dapat dihubungi (timeout/koneksi).'));
+        $this->llm->push(new LlmException(new IntiGalatLlm('Layanan LLM tidak dapat dihubungi (timeout/koneksi).')));
 
         $reply = $this->agent()->handle($this->kepalaA, AiInput::text('halo'));
 

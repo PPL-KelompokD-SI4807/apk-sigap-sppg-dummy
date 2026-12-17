@@ -26,20 +26,18 @@ class IntentParser
     }
 
     /**
-     * @param  list<string>  $toolNames  tool yang DITAWARKAN pada pesan ini
-     * @param  list<string>  $otherModules  label modul hak peran yang tidak ditawarkan (pemilihan tool aktif)
-     * @param  list<string>  $hakTerkait  baris hak dari server (HakModulAi::catatanPrompt): hak yang TIDAK dimiliki
-     *                                    peran pada modul yang disebut pesan + peran yang berhak
+     * Prompt sistem untuk pengguna ini: peran dan SPPG aktif diambil dari data pengguna,
+     * sisanya dari konteks pesan (tool ditawarkan, modul lain, hak terkait).
      */
-    public function systemPrompt(User $user, array $toolNames, string $nonce, array $otherModules = [], bool $foto = false, array $hakTerkait = []): string
+    public function systemPrompt(User $user, KonteksPrompt $konteks): string
     {
-        $peran = $user->role->label().($user->unit !== null ? ' unit '.$user->unit->label() : '');
+        $role = $user->role;
+        $unit = $user->unit;
+        $peran = $role->label().($unit !== null ? ' unit '.$unit->label() : '');
         $sppgId = $user->sppgAktifId();
-        $sppg = $sppgId === null
-            ? ($user->isAdmin() ? 'lintas SPPG (Admin)' : 'tidak ada SPPG aktif')
-            : (string) (Sppg::query()->withoutGlobalScopes()->whereKey($sppgId)->value('nama') ?? 'SPPG #'.$sppgId);
+        $sppg = $sppgId === null ? ($user->isAdmin() ? 'lintas SPPG (Admin)' : 'tidak ada SPPG aktif') : $this->namaSppg($sppgId);
 
-        return $this->systemPromptText($peran, $sppg, $toolNames, $nonce, $otherModules, $foto, $hakTerkait);
+        return $this->systemPromptText($konteks->denganIdentitas($peran, $sppg));
     }
 
     /** Tool yang menerima role/unit/sppg_id dari model (MenerimaArgumenTerlindungi): pengecualian aturan 6. */
@@ -47,34 +45,21 @@ class IntentParser
 
     /**
      * Prompt sistem dari konteks tepercaya (tanpa akses basis data; dipakai juga sigap:llm-uji --ukur).
-     * Hemat token (R-05): aturan keamanan 1-4 dan 6 (nonce data pengguna/hasil tool, hanya tool tersedia/RBAC, tulis =
-     * draf, kolom terlindungi) TETAP utuh; yang dipersingkat hanya pengantar, aturan gaya, dan daftar modul. Kalimat
-     * pengecualian aturan 6 hanya muncul bila tool undangan/peran ditawarkan. $foto = pesan foto: daftar modul lain
-     * tidak dikirim (tool foto sudah dipilih sistem).
-     *
-     * Aturan 3 (penolakan) tidak lagi menyebut "Kepala SPPG/Admin" untuk semua kasus (temuan P10: Akuntan diarahkan ke
-     * peran yang justru tidak berhak): peran yang berhak hanya diambil dari baris "Hak terkait" yang disusun server.
-     *
-     * @param  list<string>  $toolNames
-     * @param  list<string>  $otherModules
-     * @param  list<string>  $hakTerkait
+     * Hemat token (R-05): aturan keamanan 1-4 dan 6 tetap utuh; yang dipersingkat hanya pengantar,
+     * aturan gaya, dan daftar modul. Aturan 3 tidak menyebut peran berhak secara umum (temuan P10):
+     * peran berhak hanya dari baris "Hak terkait" yang disusun server.
      */
-    public function systemPromptText(string $peran, string $sppg, array $toolNames, string $nonce, array $otherModules = [], bool $foto = false, array $hakTerkait = []): string
+    public function systemPromptText(KonteksPrompt $konteks): string
     {
-        $hak = $hakTerkait === [] ? '' : "\n".'- Hak terkait pesan ini: '.implode(' | ', array_map(fn ($b) => str_replace(["\r", "\n"], ' ', (string) $b), $hakTerkait));
-        $now = Carbon::now((string) config('operasional.timezone', 'Asia/Jakarta'))->locale('id');
+        $peran = $konteks->peran();
+        $sppg = $konteks->sppg();
+        $nonce = $konteks->nonce();
         $tag = "data_pengguna_{$nonce}";
-        $tools = $toolNames === []
-            ? ($otherModules === [] || $foto ? '(tidak ada tool; jawab bahwa permintaan harus dilakukan lewat Mini App)' : '(belum ada tool yang cocok dengan pesan ini)')
-            : implode(', ', $toolNames);
-        $pilihan = match (true) {
-            $foto && $toolNames !== [] => "\n".'- Tool dipilih otomatis untuk foto dokumen. Buat draf dari isi foto; bila tidak cocok dengan tool ini, sarankan formulir di Mini App.',
-            $otherModules === [] || $foto => '',
-            default => "\n".'- Daftar tool di atas dipilih otomatis sesuai isi pesan. Modul lain peran ini: '
-                .implode(', ', $otherModules).'. Bila tool yang dibutuhkan tidak ada, minta pengguna mengirim ulang pesan dengan menyebut modulnya.',
-        };
-        $pengecualian = array_intersect(self::TOOL_PERAN, $toolNames) === [] ? ''
-            : ' Pengecualian: tool undangan/peran pengguna meminta role, unit, dan sppg_id (pilih dari cari_sppg; bila belum disebut, kosongkan).';
+        $now = Carbon::now((string) config('operasional.timezone', 'Asia/Jakarta'))->locale('id');
+        $tools = $this->daftarTool($konteks);
+        $pilihan = $this->pilihanModul($konteks);
+        $hak = $this->barisHakTerkait($konteks);
+        $pengecualian = $this->pengecualianPeran($konteks->toolNames());
 
         return <<<PROMPT
         Anda Asisten SiGAP SPPG, pencatat dapur Makan Bergizi Gratis di Telegram.
@@ -98,12 +83,66 @@ class IntentParser
         PROMPT;
     }
 
+    /** Nama SPPG aktif dari basis data, atau penanda nomornya bila tidak ditemukan. */
+    private function namaSppg(int $sppgId): string
+    {
+        $query = Sppg::query()->withoutGlobalScopes();
+        $query->whereKey($sppgId);
+
+        return (string) ($query->value('nama') ?? 'SPPG #'.$sppgId);
+    }
+
+    /** Baris hak terkait dari server untuk prompt, satu baris, atau kosong. */
+    private function barisHakTerkait(KonteksPrompt $konteks): string
+    {
+        $hakTerkait = $konteks->hakTerkait();
+
+        return $hakTerkait === [] ? '' : "\n".'- Hak terkait pesan ini: '
+            .implode(' | ', array_map(fn ($b) => str_replace(["\r", "\n"], ' ', (string) $b), $hakTerkait));
+    }
+
+    /** Daftar nama tool yang ditawarkan, atau penjelasan bila tidak ada yang cocok. */
+    private function daftarTool(KonteksPrompt $konteks): string
+    {
+        $toolNames = $konteks->toolNames();
+
+        if ($toolNames !== []) {
+            return implode(', ', $toolNames);
+        }
+
+        return $konteks->otherModules() === [] || $konteks->foto()
+            ? '(tidak ada tool; jawab bahwa permintaan harus dilakukan lewat Mini App)'
+            : '(belum ada tool yang cocok dengan pesan ini)';
+    }
+
+    /** Catatan pemilihan tool otomatis dan modul lain peran ini, atau kosong. */
+    private function pilihanModul(KonteksPrompt $konteks): string
+    {
+        $otherModules = $konteks->otherModules();
+
+        return match (true) {
+            $konteks->foto() && $konteks->toolNames() !== [] => "\n".'- Tool dipilih otomatis untuk foto dokumen. Buat draf dari isi foto; bila tidak cocok dengan tool ini, sarankan formulir di Mini App.',
+            $otherModules === [] || $konteks->foto() => '',
+            default => "\n".'- Daftar tool di atas dipilih otomatis sesuai isi pesan. Modul lain peran ini: '
+                .implode(', ', $otherModules).'. Bila tool yang dibutuhkan tidak ada, minta pengguna mengirim ulang pesan dengan menyebut modulnya.',
+        };
+    }
+
     /**
-     * Catatan perbaikan (konteks tepercaya, ditambahkan ke prompt sistem) untuk SATU percobaan ulang setelah penyedia
-     * menolak tool call model (tool_use_failed). Nama tool dan path sudah disaring klien (hanya tool yang dikirim dan
-     * nama properti skemanya); di sini disaring ULANG dengan aturan yang sama (JalurSkema: segmen pertama nama properti,
-     * indeks \d{1,2}) sehingga deret angka panjang (NIK/telepon) tidak pernah masuk prompt. Tidak memuat
-     * failed_generation, pesan mentah penyedia, atau nilai argumen.
+     * Kalimat pengecualian aturan 6, hanya bila tool undangan/peran ditawarkan.
+     *
+     * @param  list<string>  $toolNames
+     */
+    private function pengecualianPeran(array $toolNames): string
+    {
+        return array_intersect(self::TOOL_PERAN, $toolNames) === [] ? ''
+            : ' Pengecualian: tool undangan/peran pengguna meminta role, unit, dan sppg_id (pilih dari cari_sppg; bila belum disebut, kosongkan).';
+    }
+
+    /**
+     * Catatan perbaikan tepercaya untuk SATU percobaan ulang setelah penyedia menolak tool call
+     * model (tool_use_failed). Nama tool dan path disaring ULANG (JalurSkema) sehingga deret angka
+     * panjang (NIK/telepon) tidak pernah masuk prompt; tanpa failed_generation atau nilai argumen.
      *
      * @param  list<string>  $jalur
      * @param  array<string, true>|null  $namaProperti  nama properti skema tool (null = hanya cek struktur)
@@ -122,9 +161,8 @@ class IntentParser
     }
 
     /**
-     * Catatan koreksi (konteks tepercaya, ditambahkan ke prompt sistem) untuk SATU iterasi tambahan setelah model
-     * mengakhiri giliran dengan teks yang meniru panggilan/hasil tool atau mengklaim draf tanpa memanggil tool tulis.
-     * Tidak memuat teks jawaban model (jawaban itu tidak dikirim balik ke penyedia).
+     * Catatan koreksi tepercaya untuk SATU iterasi tambahan setelah model meniru panggilan/hasil
+     * tool sebagai teks atau mengklaim draf tanpa memanggil tool tulis. Tanpa teks jawaban model.
      *
      * @param  list<string>  $toolTulis  nama tool tulis yang ditawarkan pada pesan ini
      */
@@ -142,8 +180,9 @@ class IntentParser
      *
      * @return array{role: string, content: string, images: list<array{media_type: string, data: string}>}
      */
-    public function userMessage(AiInput $input, string $text, string $nonce, ?string $imageText = null): array
+    public function userMessage(KonteksPesanAi $konteks): array
     {
+        ['input' => $input, 'text' => $text, 'nonce' => $nonce, 'imageText' => $imageText] = $konteks->bahanPesanPengguna();
         $tag = "data_pengguna_{$nonce}";
 
         if ($imageText !== null) {

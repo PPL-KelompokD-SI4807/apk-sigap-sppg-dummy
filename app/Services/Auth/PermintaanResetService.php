@@ -68,11 +68,11 @@ class PermintaanResetService
             $kunci = 'permintaan-reset:'.$user->getKey();
 
             if (RateLimiter::tooManyAttempts($kunci, self::MAKS_PER_HARI)) {
-                throw GalatAuth::respons(429, GalatAuth::TERLALU_SERING, 'Terlalu banyak permintaan reset hari ini. Hubungi Admin SPPG secara langsung.');
+                throw GalatAuth::respons(GalatAuth::inti(429, GalatAuth::TERLALU_SERING, 'Terlalu banyak permintaan reset hari ini. Hubungi Admin SPPG secara langsung.'));
             }
 
             if ($user->isAdmin() && $this->pemutus($user)->isEmpty()) {
-                throw GalatAuth::respons(409, GalatAuth::TIDAK_ADA_PEMUTUS, 'Tidak ada Admin lain yang dapat menyetujui. Minta pengelola server menjalankan sigap:reset-password-admin.');
+                throw GalatAuth::respons(GalatAuth::inti(409, GalatAuth::TIDAK_ADA_PEMUTUS, 'Tidak ada Admin lain yang dapat menyetujui. Minta pengelola server menjalankan sigap:reset-password-admin.'));
             }
 
             RateLimiter::hit($kunci, self::BERLAKU_JAM * 3600);
@@ -124,7 +124,7 @@ class PermintaanResetService
                 ->lockForUpdate()->findOrFail($permintaan->getKey());
 
             if ($segar->status !== StatusPermintaanReset::Menunggu || $segar->kedaluwarsa()) {
-                throw GalatAuth::respons(409, GalatAuth::PERMINTAAN_TIDAK_AKTIF, 'Permintaan ini sudah diputuskan atau kedaluwarsa.', tambahan: ['status' => $segar->statusEfektif()]);
+                throw GalatAuth::respons(GalatAuth::inti(409, GalatAuth::PERMINTAAN_TIDAK_AKTIF, 'Permintaan ini sudah diputuskan atau kedaluwarsa.'), GalatAuth::detail(tambahan: ['status' => $segar->statusEfektif()]));
             }
 
             $segar->forceFill([

@@ -40,7 +40,7 @@ class TokenSekaliPakaiService
     public function buat(User $user, PersonalAccessToken $praLogin, string $tujuan, string $deviceHash, array $payload = [], ?Closure $periksa = null): TantanganToken
     {
         if ($user->telegram_id === null) {
-            throw GalatAuth::respons(422, GalatAuth::TELEGRAM_BELUM_TERHUBUNG, 'Akun belum terhubung ke Telegram. Minta tautan undangan kepada Admin.');
+            throw GalatAuth::respons(GalatAuth::inti(422, GalatAuth::TELEGRAM_BELUM_TERHUBUNG, 'Akun belum terhubung ke Telegram. Minta tautan undangan kepada Admin.'));
         }
 
         $kunci = 'tantangan-token:'.$user->getKey();
@@ -49,7 +49,7 @@ class TokenSekaliPakaiService
         if (RateLimiter::tooManyAttempts($kunci, $maks)) {
             $detik = RateLimiter::availableIn($kunci);
 
-            throw GalatAuth::respons(429, GalatAuth::TERLALU_SERING, 'Terlalu sering meminta token. Coba lagi dalam '.max(1, (int) ceil($detik / 60)).' menit.', headers: ['Retry-After' => (string) $detik]);
+            throw GalatAuth::respons(GalatAuth::inti(429, GalatAuth::TERLALU_SERING, 'Terlalu sering meminta token. Coba lagi dalam '.max(1, (int) ceil($detik / 60)).' menit.'), GalatAuth::detail(headers: ['Retry-After' => (string) $detik]));
         }
 
         RateLimiter::hit($kunci, max(60, (int) config('kredensial.token.jendela_tantangan_menit', 30) * 60));
@@ -102,7 +102,7 @@ class TokenSekaliPakaiService
         }
 
         if ($tantangan->kirim_ulang >= (int) config('kredensial.token.maks_kirim_ulang', 3)) {
-            throw GalatAuth::respons(429, GalatAuth::TERLALU_SERING, 'Batas kirim ulang token tercapai. Ulangi dari awal.');
+            throw GalatAuth::respons(GalatAuth::inti(429, GalatAuth::TERLALU_SERING, 'Batas kirim ulang token tercapai. Ulangi dari awal.'));
         }
 
         $boleh = $tantangan->terkirim_pada->copy()->addSeconds((int) config('kredensial.token.jeda_kirim_ulang_detik', 60));
@@ -110,7 +110,7 @@ class TokenSekaliPakaiService
         if ($boleh->isFuture()) {
             $detik = max(1, (int) ceil(now()->diffInSeconds($boleh, true)));
 
-            throw GalatAuth::respons(429, GalatAuth::TERLALU_SERING, "Tunggu {$detik} detik sebelum meminta token lagi.", headers: ['Retry-After' => (string) $detik]);
+            throw GalatAuth::respons(GalatAuth::inti(429, GalatAuth::TERLALU_SERING, "Tunggu {$detik} detik sebelum meminta token lagi."), GalatAuth::detail(headers: ['Retry-After' => (string) $detik]));
         }
 
         $kode = $this->kodeAcak();
@@ -271,7 +271,7 @@ class TokenSekaliPakaiService
                 ? 'Token tidak dapat dikirim. Buka chat bot SiGAP di Telegram, tekan Mulai (/start), lalu coba lagi.'
                 : 'Token gagal dikirim. Coba lagi sebentar lagi.';
 
-            throw GalatAuth::respons(503, GalatAuth::GAGAL_KIRIM, $pesan);
+            throw GalatAuth::respons(GalatAuth::inti(503, GalatAuth::GAGAL_KIRIM, $pesan));
         }
 
         AuditAuth::catat($user, AuditAuth::TOKEN_DIKIRIM, ['tujuan' => $tantangan->tujuan, 'kirim_ulang' => $tantangan->kirim_ulang]);

@@ -269,7 +269,7 @@ final class SesiWeb
             && is_string($csrf) && hash_equals($harapan, $csrf);
 
         if (! $sah) {
-            throw GalatAuth::respons(403, GalatAuth::CSRF_DITOLAK, 'Permintaan ditolak. Muat ulang halaman lalu coba lagi.');
+            throw GalatAuth::respons(GalatAuth::inti(403, GalatAuth::CSRF_DITOLAK, 'Permintaan ditolak. Muat ulang halaman lalu coba lagi.'));
         }
     }
 }

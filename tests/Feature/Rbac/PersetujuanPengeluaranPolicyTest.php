@@ -2,9 +2,7 @@
 
 namespace Tests\Feature\Rbac;
 
-use App\Enums\Role;
 use App\Models\PersetujuanPengeluaran;
-use App\Models\User;
 use App\Policies\PersetujuanPengeluaranPolicy;
 use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
@@ -15,6 +13,8 @@ use Tests\TestCase;
  */
 class PersetujuanPengeluaranPolicyTest extends TestCase
 {
+    use MemastikanPolicyImutabel;
+
     public function test_policy_terdaftar_untuk_model_riwayat_persetujuan(): void
     {
         $this->assertInstanceOf(
@@ -28,13 +28,6 @@ class PersetujuanPengeluaranPolicyTest extends TestCase
         $policy = new PersetujuanPengeluaranPolicy;
         $model = new PersetujuanPengeluaran;
 
-        foreach (Role::cases() as $peran) {
-            $user = User::factory()->role($peran)->make();
-
-            $this->assertFalse($policy->create($user), "{$peran->value} tidak boleh create");
-            $this->assertFalse($policy->update($user, $model), "{$peran->value} tidak boleh update");
-            $this->assertFalse($policy->delete($user, $model), "{$peran->value} tidak boleh delete");
-            $this->assertFalse($policy->restore($user, $model), "{$peran->value} tidak boleh restore");
-        }
+        $this->assertPolicyImutabel($policy, $model);
     }
 }

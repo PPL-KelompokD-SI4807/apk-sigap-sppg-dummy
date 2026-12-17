@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\JenisMutasi;
+use App\Models\Concerns\BagianDariJadwalProduksi;
 use App\Models\Concerns\BelongsToSppg;
 use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class MutasiStok extends Model
 {
-    use BelongsToSppg, HasFactory, MemilikiPencatat, Searchable, SoftDeletes;
+    use BagianDariJadwalProduksi, BelongsToSppg, HasFactory, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'mutasi_stoks';
 
@@ -48,11 +49,6 @@ class MutasiStok extends Model
     public function bahanBaku(): BelongsTo
     {
         return $this->belongsTo(BahanBaku::class);
-    }
-
-    public function jadwalProduksi(): BelongsTo
-    {
-        return $this->belongsTo(JadwalProduksi::class);
     }
 
     public function pemasok(): BelongsTo

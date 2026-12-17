@@ -9,7 +9,10 @@ use App\Jobs\KirimPdfLaporanBgn;
 use App\Models\Sppg;
 use App\Services\LaporanBgn\LaporanBgnPdfService;
 use App\Services\LaporanBgn\LaporanBgnService;
+use App\Services\LaporanBgn\OpsiSusunLaporan;
 use App\Services\LaporanBgn\PenomoranLaporanService;
+use App\Services\LaporanBgn\PeriodeLaporan;
+use App\Services\LaporanBgn\PermintaanLaporanBgn;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -65,7 +68,7 @@ class LaporanBgnController extends ApiController
 
         [$awal, $akhir] = $request->periode();
 
-        $hasil = $this->service->terbitkanNomor($request->jenis(), Sppg::query()->findOrFail($sppgId), $awal, $akhir, $user);
+        $hasil = $this->service->terbitkanNomor(new PermintaanLaporanBgn($request->jenis(), Sppg::query()->findOrFail($sppgId), new PeriodeLaporan($awal, $akhir)), $user);
 
         return response()->json(['data' => $hasil]);
     }
@@ -128,12 +131,8 @@ class LaporanBgnController extends ApiController
         [$awal, $akhir] = $request->periode();
 
         $hasil = $this->service->susun(
-            $jenis,
-            Sppg::query()->findOrFail($sppgId),
-            $awal,
-            $akhir,
-            $user,
-            ['akuntan_id' => $data['akuntan_id'] ?? null, 'kepala_sppg_id' => $data['kepala_sppg_id'] ?? null],
+            new PermintaanLaporanBgn($jenis, Sppg::query()->findOrFail($sppgId), new PeriodeLaporan($awal, $akhir)),
+            new OpsiSusunLaporan($user, ['akuntan_id' => $data['akuntan_id'] ?? null, 'kepala_sppg_id' => $data['kepala_sppg_id'] ?? null]),
         );
 
         return response()->json(['data' => $hasil]);

@@ -12,8 +12,12 @@ use App\Http\Requests\Keuangan\UpdatePengeluaranRequest;
 use App\Http\Resources\Keuangan\PengeluaranResource;
 use App\Models\Pengeluaran;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Keuangan\BudgetService;
+use App\Services\Keuangan\KonteksPencatatanKeuangan;
+use App\Services\Keuangan\PerubahanPengeluaran;
 use App\Services\Persetujuan\PersetujuanPengeluaranService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -80,8 +84,8 @@ class PengeluaranController extends ApiController
         $user = $request->user();
 
         $pengeluaran = DB::transaction(function () use ($user, $data, $nota, $confirmer) {
-            $baru = $this->budget->catatPengeluaran($user, (int) $user->sppg_id, $data, $nota);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'keuangan', resource: 'pengeluaran');
+            $baru = $this->budget->catatPengeluaran(new KonteksPencatatanKeuangan($user, (int) $user->sppg_id), $data, $nota);
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'keuangan', 'resource' => 'pengeluaran']));
 
             return $baru;
         });
@@ -103,8 +107,8 @@ class PengeluaranController extends ApiController
         $user = $request->user();
 
         $hasil = DB::transaction(function () use ($user, $pengeluaran, $data, $nota, $confirmer) {
-            $diperbarui = $this->budget->ubahPengeluaran($user, $pengeluaran, $data, (int) $data['versi'], $nota);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'keuangan', (int) $diperbarui->id, resource: 'pengeluaran');
+            $diperbarui = $this->budget->ubahPengeluaran($user, $pengeluaran, new PerubahanPengeluaran($data, (int) $data['versi'], $nota));
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'keuangan', 'targetId' => (int) $diperbarui->id, 'resource' => 'pengeluaran']));
 
             return $diperbarui;
         });
@@ -125,7 +129,7 @@ class PengeluaranController extends ApiController
     public function destroy(Request $request, Pengeluaran $pengeluaran): Response
     {
         $this->authorize('delete', $pengeluaran);
-        $this->hapusDenganDraf($request, 'keuangan', (int) $pengeluaran->getKey(), fn () => $this->budget->hapusPengeluaran($pengeluaran), 'pengeluaran');
+        $this->hapusDenganDraf($request, new PenghapusanDraf('keuangan', (int) $pengeluaran->getKey(), 'pengeluaran'), fn () => $this->budget->hapusPengeluaran($pengeluaran));
 
         return response()->noContent();
     }

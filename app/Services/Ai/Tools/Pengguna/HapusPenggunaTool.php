@@ -25,11 +25,6 @@ class HapusPenggunaTool extends PenggunaDraftTool
         return null;
     }
 
-    protected function fields(): array
-    {
-        return ['properties' => [], 'required' => []];
-    }
-
     protected function toPayload(User $user, array $arguments): array
     {
         return [];
@@ -42,7 +37,7 @@ class HapusPenggunaTool extends PenggunaDraftTool
 
     public function eksekusi(): ?SpesifikasiEksekusi
     {
-        return SpesifikasiEksekusi::rest('api.v1.pengguna.destroy', 'DELETE', 'user', bisaUbah: false);
+        return SpesifikasiEksekusi::rest('api.v1.pengguna.destroy', 'DELETE', ['parameterRute' => 'user', 'bisaUbah' => false]);
     }
 
     public function berbahaya(AiDraft $draft): bool
@@ -52,10 +47,7 @@ class HapusPenggunaTool extends PenggunaDraftTool
 
     public function ringkasan(User $user, AiDraft $draft): RingkasanDraf
     {
-        $target = $this->findTarget($user, (int) $draft->target_id);
-
-        return new RingkasanDraf('Hapus pengguna', ['Akun dihapus (lunak), semua sesi dan undangan aktifnya dicabut.'],
-            $target === null ? '#'.(int) $draft->target_id.' (tidak ditemukan)' : $this->namaTarget($target),
-            'Akun ini akan DIHAPUS dan tidak dapat masuk lagi.');
+        return $this->ringkasanTarget($user, $draft, ['judul' => 'Hapus pengguna', 'baris' => ['Akun dihapus (lunak), semua sesi dan undangan aktifnya dicabut.'],
+            'peringatan' => 'Akun ini akan DIHAPUS dan tidak dapat masuk lagi.']);
     }
 }

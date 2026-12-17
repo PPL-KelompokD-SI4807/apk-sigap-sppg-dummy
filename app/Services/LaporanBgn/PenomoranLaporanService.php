@@ -38,13 +38,13 @@ class PenomoranLaporanService
      *
      * @return array{0: LaporanBgn, 1: bool} catatan + apakah nomor baru terbit pada panggilan ini
      */
-    public function terbitkan(Sppg $sppg, JenisLaporanBgn $jenis, CarbonInterface $awal, CarbonInterface $akhir, ?int $penggunaId): array
+    public function terbitkan(Sppg $sppg, JenisLaporanBgn $jenis, PeriodeLaporan $periode, ?int $penggunaId): array
     {
         try {
-            return $this->dalamTransaksi($sppg, $jenis, $awal, $akhir, $penggunaId);
+            return $this->dalamTransaksi($sppg, $jenis, $periode, $penggunaId);
         } catch (UniqueConstraintViolationException) {
             // Dua permintaan serentak (mis. DB tanpa penguncian baris): baris sudah dibuat pihak lain; ulangi sekali.
-            return $this->dalamTransaksi($sppg, $jenis, $awal, $akhir, $penggunaId);
+            return $this->dalamTransaksi($sppg, $jenis, $periode, $penggunaId);
         }
     }
 
@@ -53,8 +53,10 @@ class PenomoranLaporanService
         return sprintf('%02d/LPA/%s/%d', $urut, self::ROMAWI[$bulan], $tahun);
     }
 
-    private function dalamTransaksi(Sppg $sppg, JenisLaporanBgn $jenis, CarbonInterface $awal, CarbonInterface $akhir, ?int $penggunaId): array
+    private function dalamTransaksi(Sppg $sppg, JenisLaporanBgn $jenis, PeriodeLaporan $periode, ?int $penggunaId): array
     {
+        [$awal, $akhir] = $periode->rentang();
+
         return DB::transaction(function () use ($sppg, $jenis, $awal, $akhir, $penggunaId): array {
             DB::table('sppgs')->where('id', $sppg->getKey())->lockForUpdate()->first(['id']);
 

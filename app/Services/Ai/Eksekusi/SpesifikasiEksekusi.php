@@ -17,25 +17,47 @@ namespace App\Services\Ai\Eksekusi;
  */
 final class SpesifikasiEksekusi
 {
-    private function __construct(
-        public readonly ?string $rute,
-        public readonly string $metode,
-        public readonly ?string $parameterRute,
-        public readonly bool $kirimAiDraftId,
-        public readonly bool $butuhBerkas,
-        public readonly bool $bisaUbah,
-        public readonly bool $responsRahasia,
-    ) {}
+    public readonly ?string $rute;
 
-    public static function rest(string $rute, string $metode, ?string $parameterRute = null, bool $kirimAiDraftId = false, bool $bisaUbah = true, bool $responsRahasia = false): self
+    public readonly string $metode;
+
+    public readonly ?string $parameterRute;
+
+    public readonly bool $kirimAiDraftId;
+
+    public readonly bool $butuhBerkas;
+
+    public readonly bool $bisaUbah;
+
+    public readonly bool $responsRahasia;
+
+    /**
+     * @param  array{rute: ?string, metode: string, parameterRute?: ?string, kirimAiDraftId?: bool,
+     *               butuhBerkas?: bool, bisaUbah?: bool, responsRahasia?: bool}  $data
+     */
+    private function __construct(array $data)
     {
-        return new self($rute, strtoupper($metode), $parameterRute, $kirimAiDraftId, false, $bisaUbah, $responsRahasia);
+        $this->rute = $data['rute'];
+        $this->metode = $data['metode'];
+        $this->parameterRute = $data['parameterRute'] ?? null;
+        $this->kirimAiDraftId = $data['kirimAiDraftId'] ?? false;
+        $this->butuhBerkas = $data['butuhBerkas'] ?? false;
+        $this->bisaUbah = $data['bisaUbah'] ?? true;
+        $this->responsRahasia = $data['responsRahasia'] ?? false;
+    }
+
+    /**
+     * @param  array{parameterRute?: ?string, kirimAiDraftId?: bool, bisaUbah?: bool, responsRahasia?: bool}  $opsi
+     */
+    public static function rest(string $rute, string $metode, array $opsi = []): self
+    {
+        return new self(['rute' => $rute, 'metode' => strtoupper($metode)] + $opsi);
     }
 
     /** Aksi yang butuh berkas: hanya dapat diselesaikan di Mini App (Ubah). */
     public static function hanyaMiniApp(): self
     {
-        return new self(null, 'POST', null, false, true, true, false);
+        return new self(['rute' => null, 'metode' => 'POST', 'butuhBerkas' => true]);
     }
 
     public function dapatDijalankan(): bool

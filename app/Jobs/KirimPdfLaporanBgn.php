@@ -77,29 +77,19 @@ class KirimPdfLaporanBgn implements ShouldQueue
     {
         $user = User::query()->withoutGlobalScopes()->find($this->userId);
         $jenis = JenisLaporanBgn::tryFrom($this->jenis);
+        $sppg = $this->sppgSah($pdf, $user, $jenis);
 
-        if ($user === null || $jenis === null || ! $user->canAuthenticate() || (int) $user->telegram_id !== $this->chatId) {
-            $this->log('dilewati');
-
+        if ($sppg === null) {
             return;
         }
 
-        if (! $pdf->boleh($user, $jenis, $this->sppgId)) {
-            $this->log('ditolak_hak');
+        $this->buatDanKirim($pdf, $bot, $user, $jenis, $sppg);
+    }
 
-            return;
-        }
-
-        $sppg = Sppg::query()->withoutGlobalScopes()->find($this->sppgId);
-
-        if ($sppg === null || $sppg->trashed()) {
-            $this->log('sppg_hilang');
-
-            return;
-        }
-
-        $awal = CarbonImmutable::createFromFormat('Y-m-d', $this->awal, (string) config('operasional.timezone', 'Asia/Jakarta'))->startOfDay();
-        $akhir = CarbonImmutable::createFromFormat('Y-m-d', $this->akhir, (string) config('operasional.timezone', 'Asia/Jakarta'))->startOfDay();
+    private function buatDanKirim(LaporanBgnPdfService $pdf, TelegramBotService $bot, User $user, JenisLaporanBgn $jenis, Sppg $sppg): void
+    {
+        $awal = $this->tanggal($this->awal);
+        $akhir = $this->tanggal($this->akhir);
         $berkas = null;
 
         try {
@@ -127,6 +117,42 @@ class KirimPdfLaporanBgn implements ShouldQueue
                 @unlink($berkas);
             }
         }
+    }
+
+    /**
+     * Periksa ulang penerima + hak + SPPG saat job berjalan; log alasan dan
+     * kembalikan null bila tidak boleh kirim.
+     */
+    private function sppgSah(LaporanBgnPdfService $pdf, ?User $user, ?JenisLaporanBgn $jenis): ?Sppg
+    {
+        if ($user === null || $jenis === null || ! $user->canAuthenticate() || (int) $user->telegram_id !== $this->chatId) {
+            $this->log('dilewati');
+
+            return null;
+        }
+
+        if (! $pdf->boleh($user, $jenis, $this->sppgId)) {
+            $this->log('ditolak_hak');
+
+            return null;
+        }
+
+        $sppg = Sppg::query()->withoutGlobalScopes()->find($this->sppgId);
+
+        if ($sppg === null || $sppg->trashed()) {
+            $this->log('sppg_hilang');
+
+            return null;
+        }
+
+        return $sppg;
+    }
+
+    private function tanggal(string $tanggal): CarbonImmutable
+    {
+        $zona = (string) config('operasional.timezone', 'Asia/Jakarta');
+
+        return CarbonImmutable::createFromFormat('Y-m-d', $tanggal, $zona)->startOfDay();
     }
 
     public function failed(?Throwable $e): void

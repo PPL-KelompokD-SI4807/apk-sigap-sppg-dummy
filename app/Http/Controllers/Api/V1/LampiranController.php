@@ -6,9 +6,12 @@ use App\Http\Requests\Lampiran\StoreLampiranRequest;
 use App\Http\Resources\LampiranResource;
 use App\Models\Lampiran;
 use App\Services\Auth\GalatAuth;
+use App\Services\Storage\KlasifikasiLampiran;
 use App\Services\Storage\PengikatLampiran;
 use App\Services\Storage\PenjagaLampiranInduk;
 use App\Services\Storage\SecureUploadService;
+use App\Services\Storage\TujuanLampiran;
+use App\Services\Storage\TujuanLampiranTertunda;
 use App\Support\LampiranTersembunyi;
 use App\Support\Rbac;
 use Illuminate\Http\JsonResponse;
@@ -54,7 +57,7 @@ class LampiranController extends ApiController
 
             // R06a-S-05: foto keluhan/mutu tidak disajikan ke peran tertentu (investor) walau boleh membaca induk.
             if (LampiranTersembunyi::untuk($request->user(), $this->unggahan->slugModul((string) $lampiran->lampiranable_type))) {
-                throw GalatAuth::respons(403, LampiranTersembunyi::ALASAN, 'Foto lampiran tidak ditampilkan untuk peran Anda.');
+                throw GalatAuth::respons(GalatAuth::inti(403, LampiranTersembunyi::ALASAN, 'Foto lampiran tidak ditampilkan untuk peran Anda.'));
             }
         }
 
@@ -77,12 +80,11 @@ class LampiranController extends ApiController
     public function store(StoreLampiranRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $def = (array) config('unggahan.modul.'.$data['modul']);
+        [$def, $kategori] = $this->definisiModul($data);
         $user = $request->user();
-        $kategori = $data['kategori'] ?? (is_array($def['kategori'] ?? null) ? $def['kategori'][0] : null);
 
         if (! isset($data['lampiranable_id'])) {
-            return $this->simpanTertunda($request, $def, $data['modul'], $kategori);
+            return $this->simpanTertunda($request, $data);
         }
 
         $induk = $def['model']::query()->find((int) $data['lampiranable_id']);
@@ -101,15 +103,31 @@ class LampiranController extends ApiController
                 throw ValidationException::withMessages(['lampiranable_id' => ["Jumlah lampiran maksimal {$maks} per data."]]);
             }
 
-            return $this->unggahan->simpan($gambar, $induk, $data['modul'], $user, $kategori);
+            return $this->unggahan->simpan($gambar, new TujuanLampiran($induk, new KlasifikasiLampiran($data['modul'], $kategori), $user));
         });
 
         return (new LampiranResource($lampiran))->response()->setStatusCode(201);
     }
 
-    /** @param array<string, mixed> $def */
-    private function simpanTertunda(StoreLampiranRequest $request, array $def, string $modul, ?string $kategori): JsonResponse
+    /**
+     * Definisi modul unggahan dari config + kategori efektif (input atau kategori pertama modul).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{array<string, mixed>, ?string}
+     */
+    private function definisiModul(array $data): array
     {
+        $def = (array) config('unggahan.modul.'.$data['modul']);
+        $kategori = $data['kategori'] ?? (is_array($def['kategori'] ?? null) ? $def['kategori'][0] : null);
+
+        return [$def, $kategori];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function simpanTertunda(StoreLampiranRequest $request, array $data): JsonResponse
+    {
+        [$def, $kategori] = $this->definisiModul($data);
+        $modul = $data['modul'];
         $user = $request->user();
 
         if (! ($def['tertunda'] ?? false)) {
@@ -125,22 +143,27 @@ class LampiranController extends ApiController
         $gambar = $this->unggahan->siapkan($request->file('berkas'), 'berkas');
 
         $lampiran = DB::transaction(function () use ($gambar, $sppgId, $modul, $user, $kategori) {
-            // Kunci baris pengguna: kuota unggahan tertunda aktif dihitung tanpa race.
-            $user->newQueryWithoutScopes()->whereKey($user->getKey())->lockForUpdate()->first();
-            $maks = (int) config('unggahan.maks_tertunda_per_pengguna', self::MAKS_TERTUNDA);
+            $this->periksaKuotaTertunda($user);
 
-            $aktif = Lampiran::query()->withoutGlobalScopes()
-                ->whereNull('lampiranable_type')
-                ->where('uploaded_by', $user->getKey())
-                ->count();
-
-            if ($aktif >= $maks) {
-                throw ValidationException::withMessages(['berkas' => ["Maksimal {$maks} foto belum tersimpan. Simpan atau tunggu foto sebelumnya kedaluwarsa."]]);
-            }
-
-            return $this->unggahan->simpanTertunda($gambar, $sppgId, $modul, $user, $kategori);
+            return $this->unggahan->simpanTertunda($gambar, new TujuanLampiranTertunda($sppgId, new KlasifikasiLampiran($modul, $kategori), $user));
         });
 
         return (new LampiranResource($lampiran))->response()->setStatusCode(201);
+    }
+
+    /** Kunci baris pengguna lalu periksa kuota unggahan tertunda aktif (tanpa race). */
+    private function periksaKuotaTertunda(mixed $user): void
+    {
+        $user->newQueryWithoutScopes()->whereKey($user->getKey())->lockForUpdate()->first();
+        $maks = (int) config('unggahan.maks_tertunda_per_pengguna', self::MAKS_TERTUNDA);
+
+        $aktif = Lampiran::query()->withoutGlobalScopes()
+            ->whereNull('lampiranable_type')
+            ->where('uploaded_by', $user->getKey())
+            ->count();
+
+        if ($aktif >= $maks) {
+            throw ValidationException::withMessages(['berkas' => ["Maksimal {$maks} foto belum tersimpan. Simpan atau tunggu foto sebelumnya kedaluwarsa."]]);
+        }
     }
 }

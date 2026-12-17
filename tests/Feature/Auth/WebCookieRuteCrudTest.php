@@ -10,7 +10,6 @@ use App\Http\Middleware\SesiWebCookie;
 use App\Models\TitikLayanan;
 use App\Models\User;
 use App\Services\Auth\SesiService;
-use App\Services\Auth\SesiWeb;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RuteLaravel;
@@ -18,10 +17,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\Support\CreatesSppg;
 use Tests\Support\GambarUji;
+use Tests\Support\PermintaanWeb;
 use Tests\TestCase;
 
 /**
@@ -30,9 +29,7 @@ use Tests\TestCase;
  */
 class WebCookieRuteCrudTest extends TestCase
 {
-    use CreatesSppg, GambarUji, RefreshDatabase;
-
-    private const ORIGIN = 'http://localhost';
+    use CreatesSppg, GambarUji, PermintaanWeb, RefreshDatabase;
 
     private int $sppgA;
 
@@ -54,37 +51,6 @@ class WebCookieRuteCrudTest extends TestCase
     private function sesiWeb(User $user): string
     {
         return app(SesiService::class)->terbitkanWeb($user, 'Firefox Linux')['cookie']->getValue();
-    }
-
-    /**
-     * Permintaan "browser" (cookie + header persis). $csrf=false menghilangkan X-CSRF-Token.
-     *
-     * @param  array<string, mixed>  $body
-     * @param  array<string, string>  $extra
-     * @param  array<string, UploadedFile>  $files
-     */
-    private function web(string $method, string $uri, string $sesi, array $body = [], bool $csrf = true, array $extra = [], array $files = []): TestResponse
-    {
-        $this->app['auth']->forgetGuards();
-        $this->flushHeaders();
-
-        $header = ['Accept' => 'application/json', 'Origin' => self::ORIGIN, 'X-Sigap-Klien' => 'web'] + $extra;
-
-        if ($csrf) {
-            $header['X-CSRF-Token'] = SesiWeb::csrfSesi($sesi);
-        }
-
-        $server = $this->transformHeadersToServerVars($header);
-        $multipart = $files !== [];
-
-        if (! $multipart) {
-            $server['CONTENT_TYPE'] = 'application/json';
-        }
-
-        return $this->call(
-            $method, $uri, $multipart ? $body : [], [SesiWeb::namaCookieSesi() => $sesi], $files, $server,
-            $multipart ? null : (string) json_encode($body),
-        );
     }
 
     private function user(Role $role, ?int $sppgId = null, ?RelawanUnit $unit = null): User
@@ -166,7 +132,7 @@ class WebCookieRuteCrudTest extends TestCase
             $uri = $this->isiParameter($r, '1');
 
             foreach (array_diff($r->methods(), ['HEAD']) as $metode) {
-                $res = $this->web($metode, $uri, $sesi, [], csrf: false);
+                $res = $this->web($metode, $uri, ['sesi' => $sesi, 'csrf' => false]);
                 $this->assertSame(403, $res->getStatusCode(), "{$metode} {$uri} -> {$res->getStatusCode()}");
                 $res->assertJsonPath('alasan', 'csrf_ditolak');
             }
@@ -190,7 +156,7 @@ class WebCookieRuteCrudTest extends TestCase
             $uri = $this->isiParameter($r, '999999');
 
             foreach (array_diff($r->methods(), ['HEAD']) as $metode) {
-                $res = $this->web($metode, $uri, $sesi);
+                $res = $this->web($metode, $uri, ['sesi' => $sesi, 'csrf' => true]);
                 $this->assertNotSame(401, $res->getStatusCode(), "{$metode} {$uri} -> 401 pada jalur cookie.");
                 $this->assertNotSame('csrf_ditolak', $res->json('alasan'), "{$metode} {$uri} ditolak CSRF padahal sah.");
                 $this->assertNotSame('perlu_login_penuh', $res->json('alasan'), "{$metode} {$uri}: ability token web ditolak.");
@@ -213,14 +179,14 @@ class WebCookieRuteCrudTest extends TestCase
     {
         $sesi = $this->sesiWeb($this->user(Role::KepalaSppg));
 
-        $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik(), csrf: false)->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => false, 'body' => $this->titik()])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
         $this->assertSame(0, TitikLayanan::withoutGlobalScopes()->count());
 
-        $id = $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik())->assertCreated()->json('data.id');
-        $this->web('PUT', "/api/v1/titik-layanan/{$id}", $sesi, $this->titik(['nama' => 'UD Baru']))->assertOk()->assertJsonPath('data.nama', 'UD Baru');
-        $this->web('PATCH', "/api/v1/titik-layanan/{$id}", $sesi, ['nama' => 'UD Patch'])->assertOk();
-        $this->web('DELETE', "/api/v1/titik-layanan/{$id}", $sesi, csrf: false)->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
-        $this->web('DELETE', "/api/v1/titik-layanan/{$id}", $sesi)->assertSuccessful();
+        $id = $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik()])->assertCreated()->json('data.id');
+        $this->web('PUT', "/api/v1/titik-layanan/{$id}", ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik(['nama' => 'UD Baru'])])->assertOk()->assertJsonPath('data.nama', 'UD Baru');
+        $this->web('PATCH', "/api/v1/titik-layanan/{$id}", ['sesi' => $sesi, 'csrf' => true, 'body' => ['nama' => 'UD Patch']])->assertOk();
+        $this->web('DELETE', "/api/v1/titik-layanan/{$id}", ['sesi' => $sesi, 'csrf' => false])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
+        $this->web('DELETE', "/api/v1/titik-layanan/{$id}", ['sesi' => $sesi, 'csrf' => true])->assertSuccessful();
     }
 
     public function test_bearer_tetap_berjalan_tanpa_csrf_pada_rute_crud(): void
@@ -242,12 +208,12 @@ class WebCookieRuteCrudTest extends TestCase
         $sesi = $this->sesiWeb($this->user(Role::KepalaSppg));
 
         // Lintas SPPG lewat cookie: 404 (scope SPPG berlaku sama seperti Bearer).
-        $this->web('PUT', "/api/v1/titik-layanan/{$milikB->id}", $sesi, $this->titik())->assertNotFound();
-        $this->web('DELETE', "/api/v1/titik-layanan/{$milikB->id}", $sesi)->assertNotFound();
+        $this->web('PUT', "/api/v1/titik-layanan/{$milikB->id}", ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik()])->assertNotFound();
+        $this->web('DELETE', "/api/v1/titik-layanan/{$milikB->id}", ['sesi' => $sesi, 'csrf' => true])->assertNotFound();
 
         // Peran tanpa hak tulis: 403 Policy (bukan csrf_ditolak).
         $relawan = $this->sesiWeb($this->user(Role::Relawan, unit: RelawanUnit::Dapur));
-        $this->web('POST', '/api/v1/titik-layanan', $relawan, $this->titik())->assertForbidden()->assertJsonMissing(['alasan' => 'csrf_ditolak']);
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $relawan, 'csrf' => true, 'body' => $this->titik()])->assertForbidden()->assertJsonMissing(['alasan' => 'csrf_ditolak']);
     }
 
     public function test_multipart_unggah_lampiran_lewat_cookie_csrf_dan_override_metode(): void
@@ -256,19 +222,19 @@ class WebCookieRuteCrudTest extends TestCase
         $sesi = $this->sesiWeb($this->user(Role::KepalaSppg));
         $berkas = fn (): array => ['berkas' => UploadedFile::fake()->createWithContent('foto.jpg', $this->bytesJpeg(64, 48))];
 
-        $this->web('POST', '/api/v1/lampiran', $sesi, ['modul' => 'keluhan'], csrf: false, files: $berkas())
+        $this->web('POST', '/api/v1/lampiran', ['sesi' => $sesi, 'csrf' => false, 'body' => ['modul' => 'keluhan'], 'files' => $berkas()])
             ->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
-        $this->web('POST', '/api/v1/lampiran', $sesi, ['modul' => 'keluhan'], files: $berkas())->assertCreated();
+        $this->web('POST', '/api/v1/lampiran', ['sesi' => $sesi, 'csrf' => true, 'body' => ['modul' => 'keluhan'], 'files' => $berkas()])->assertCreated();
 
         // _method di badan multipart (spoofing PUT/DELETE klien form) tetap wajib CSRF.
         $milik = TitikLayanan::factory()->create(['sppg_id' => $this->sppgA]);
         $staf = $this->sesiWeb($this->user(Role::KepalaSppg));
-        $this->web('POST', "/api/v1/titik-layanan/{$milik->id}", $staf, ['_method' => 'DELETE'], csrf: false, files: $berkas())
+        $this->web('POST', "/api/v1/titik-layanan/{$milik->id}", ['sesi' => $staf, 'csrf' => false, 'body' => ['_method' => 'DELETE'], 'files' => $berkas()])
             ->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
         $this->assertNotNull(TitikLayanan::withoutGlobalScopes()->find($milik->id));
 
         // Dengan CSRF sah, _method=DELETE dihormati (spoofing berjalan di jalur cookie).
-        $this->web('POST', "/api/v1/titik-layanan/{$milik->id}", $staf, ['_method' => 'DELETE'], files: $berkas())->assertSuccessful();
+        $this->web('POST', "/api/v1/titik-layanan/{$milik->id}", ['sesi' => $staf, 'csrf' => true, 'body' => ['_method' => 'DELETE'], 'files' => $berkas()])->assertSuccessful();
         $this->assertSoftDeleted($milik);
     }
 
@@ -285,22 +251,22 @@ class WebCookieRuteCrudTest extends TestCase
         $sppgC = $this->createSppg('SPPG C');
         $sesi = $this->sesiWeb($investor);
 
-        $this->web('GET', '/api/v1/keluhan', $sesi)->assertStatus(409)->assertJsonPath('alasan', 'sppg_aktif_belum_dipilih');
-        $this->web('GET', '/api/v1/keluhan', $sesi, extra: ['X-SPPG-Id' => (string) $this->sppgA])->assertOk();
-        $this->web('GET', '/api/v1/keluhan', $sesi, extra: ['X-SPPG-Id' => (string) $sppgC])->assertForbidden()->assertJsonPath('alasan', 'sppg_aktif_ditolak');
+        $this->web('GET', '/api/v1/keluhan', ['sesi' => $sesi, 'csrf' => true])->assertStatus(409)->assertJsonPath('alasan', 'sppg_aktif_belum_dipilih');
+        $this->web('GET', '/api/v1/keluhan', ['sesi' => $sesi, 'csrf' => true, 'headers' => ['X-SPPG-Id' => (string) $this->sppgA]])->assertOk();
+        $this->web('GET', '/api/v1/keluhan', ['sesi' => $sesi, 'csrf' => true, 'headers' => ['X-SPPG-Id' => (string) $sppgC]])->assertForbidden()->assertJsonPath('alasan', 'sppg_aktif_ditolak');
 
         // Pengubah: CSRF lebih dulu, lalu SPPG aktif, lalu Policy (investor baca saja).
-        $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik(), csrf: false, extra: ['X-SPPG-Id' => (string) $this->sppgA])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
-        $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik(), extra: ['X-SPPG-Id' => (string) $sppgC])->assertForbidden()->assertJsonPath('alasan', 'sppg_aktif_ditolak');
-        $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik(), extra: ['X-SPPG-Id' => (string) $this->sppgA])->assertForbidden()->assertJsonMissing(['alasan' => 'csrf_ditolak']);
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => false, 'body' => $this->titik(), 'headers' => ['X-SPPG-Id' => (string) $this->sppgA]])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik(), 'headers' => ['X-SPPG-Id' => (string) $sppgC]])->assertForbidden()->assertJsonPath('alasan', 'sppg_aktif_ditolak');
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik(), 'headers' => ['X-SPPG-Id' => (string) $this->sppgA]])->assertForbidden()->assertJsonMissing(['alasan' => 'csrf_ditolak']);
     }
 
     public function test_header_x_sppg_id_beda_dari_sppg_peran_satu_sppg_ditolak_pada_sesi_cookie(): void
     {
         $sesi = $this->sesiWeb($this->user(Role::KepalaSppg));
 
-        $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik(), extra: ['X-SPPG-Id' => (string) $this->sppgB])
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik(), 'headers' => ['X-SPPG-Id' => (string) $this->sppgB]])
             ->assertForbidden()->assertJsonPath('alasan', 'sppg_aktif_ditolak');
-        $this->web('POST', '/api/v1/titik-layanan', $sesi, $this->titik(), extra: ['X-SPPG-Id' => (string) $this->sppgA])->assertCreated();
+        $this->web('POST', '/api/v1/titik-layanan', ['sesi' => $sesi, 'csrf' => true, 'body' => $this->titik(), 'headers' => ['X-SPPG-Id' => (string) $this->sppgA]])->assertCreated();
     }
 }

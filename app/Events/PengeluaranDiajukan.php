@@ -13,7 +13,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  */
 class PengeluaranDiajukan implements ShouldDispatchAfterCommit
 {
-    use Dispatchable;
+    use Dispatchable, IsiMuatanEvent;
 
     public readonly int $id;
 
@@ -38,15 +38,7 @@ class PengeluaranDiajukan implements ShouldDispatchAfterCommit
      */
     public function __construct(array $data)
     {
-        $this->id = $data['id'];
-        $this->sppgId = $data['sppgId'];
-        $this->versi = $data['versi'];
-        $this->kategori = $data['kategori'];
-        $this->nominal = $data['nominal'];
-        $this->tanggal = $data['tanggal'];
-        $this->periode = $data['periode'];
-        $this->anggaran = $data['anggaran'];
-        $this->terpakai = $data['terpakai'];
+        $this->isiMuatan($data);
     }
 
     /** @param array{periode: string, anggaran: int, terpakai: int} $ringkasan serapan anggaran (hanya pengeluaran disetujui) */

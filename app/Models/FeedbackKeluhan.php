@@ -7,6 +7,8 @@ use App\Enums\PrioritasKeluhan;
 use App\Enums\StatusKeluhan;
 use App\Enums\SumberKeluhan;
 use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BagianDariJadwalProduksi;
+use App\Models\Concerns\BagianDariTitikLayanan;
 use App\Models\Concerns\BelongsToSppg;
 use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class FeedbackKeluhan extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
+    use Auditable, BagianDariJadwalProduksi, BagianDariTitikLayanan, BelongsToSppg, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'feedback_keluhans';
 
@@ -59,16 +61,6 @@ class FeedbackKeluhan extends Model
             'dieskalasi_pada' => 'datetime',
             'selesai_pada' => 'datetime',
         ];
-    }
-
-    public function titikLayanan(): BelongsTo
-    {
-        return $this->belongsTo(TitikLayanan::class);
-    }
-
-    public function jadwalProduksi(): BelongsTo
-    {
-        return $this->belongsTo(JadwalProduksi::class);
     }
 
     public function penangan(): BelongsTo

@@ -10,7 +10,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  */
 class MutuTidakLayak
 {
-    use Dispatchable;
+    use Dispatchable, IsiMuatanEvent;
 
     public readonly int $sppgId;
 
@@ -33,13 +33,6 @@ class MutuTidakLayak
      */
     public function __construct(array $data)
     {
-        $this->sppgId = $data['sppgId'];
-        $this->pemeriksaanMutuId = $data['pemeriksaanMutuId'];
-        $this->jadwalProduksiId = $data['jadwalProduksiId'];
-        $this->tanggalProduksi = $data['tanggalProduksi'];
-        $this->namaMenu = $data['namaMenu'];
-        $this->pemeriksaId = $data['pemeriksaId'];
-        $this->tindakanKorektif = $data['tindakanKorektif'];
-        $this->jumlahDistribusiDitahan = $data['jumlahDistribusiDitahan'];
+        $this->isiMuatan($data);
     }
 }

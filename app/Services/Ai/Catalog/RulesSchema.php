@@ -50,25 +50,26 @@ final class RulesSchema
     /**
      * @param  class-string<FormRequest>  $formRequest
      * @param  class-string|null  $model  kelas model untuk parameter rute (update)
-     * @param  list<string>  $exclude
-     * @param  array<string, string>  $hints
+     * @param  array{exclude?: list<string>, hints?: array<string, string>}  $opsi
      * @return array{properties: array<string, array<string, mixed>>, required: list<string>}
      */
-    public static function derive(string $formRequest, ?string $routeParameter = null, ?string $model = null, array $exclude = [], array $hints = []): array
+    public static function derive(string $formRequest, ?string $routeParameter = null, ?string $model = null, array $opsi = []): array
     {
-        $key = implode('|', [$formRequest, (string) $routeParameter, (string) $model, implode(',', $exclude), md5(serialize($hints))]);
+        $key = implode('|', [$formRequest, (string) $routeParameter, (string) $model, md5(serialize($opsi))]);
 
-        return self::$memo[$key] ??= self::build($formRequest, $routeParameter, $model, $exclude, $hints);
+        return self::$memo[$key] ??= self::build($formRequest, $routeParameter, $model, $opsi);
     }
 
     /**
      * @param  class-string<FormRequest>  $formRequest
-     * @param  list<string>  $exclude
-     * @param  array<string, string>  $hints
+     * @param  array{exclude?: list<string>, hints?: array<string, string>}  $opsi
      * @return array{properties: array<string, array<string, mixed>>, required: list<string>}
      */
-    private static function build(string $formRequest, ?string $routeParameter, ?string $model, array $exclude, array $hints): array
+    private static function build(string $formRequest, ?string $routeParameter, ?string $model, array $opsi): array
     {
+        $exclude = $opsi['exclude'] ?? [];
+        $hints = $opsi['hints'] ?? [];
+
         $protected = array_map('strtolower', (array) config('ai.protected_arguments', []));
         $properties = [];
         $required = [];

@@ -13,15 +13,41 @@ use App\Models\AiDraft;
  */
 final class AiReply
 {
+    public readonly string $text;
+
+    /** @var list<AiDraft> */
+    public readonly array $drafts;
+
+    public readonly bool $fallback;
+
+    public readonly ?int $interactionId;
+
+    public readonly bool $mediaTerkirim;
+
+    public readonly ?TundaAi $tunda;
+
     /**
      * @param  list<AiDraft>  $drafts
      */
     public function __construct(
-        public readonly string $text,
-        public readonly array $drafts = [],
-        public readonly bool $fallback = false,
-        public readonly ?int $interactionId = null,
-        public readonly bool $mediaTerkirim = false,
-        public readonly ?TundaAi $tunda = null,
-    ) {}
+        string $text,
+        array $drafts = [],
+        bool $fallback = false,
+        ?int $interactionId = null,
+        bool $mediaTerkirim = false,
+        ?TundaAi $tunda = null,
+    ) {
+        $this->text = $text;
+        $this->drafts = $drafts;
+        $this->fallback = $fallback;
+        $this->interactionId = $interactionId;
+        $this->mediaTerkirim = $mediaTerkirim;
+        $this->tunda = $tunda;
+    }
+
+    /** Salinan balasan yang menandai media pesan ini benar-benar terkirim ke penyedia. */
+    public function denganMediaTerkirim(): self
+    {
+        return new self($this->text, $this->drafts, $this->fallback, $this->interactionId, true, $this->tunda);
+    }
 }

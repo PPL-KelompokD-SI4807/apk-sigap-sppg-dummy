@@ -16,11 +16,6 @@ use Illuminate\Testing\TestResponse;
  */
 class VersiKonflikTest extends GrupBTestCase
 {
-    private function jadwal(): JadwalProduksi
-    {
-        return JadwalProduksi::factory()->create(['sppg_id' => $this->sppgA->id, 'target_porsi' => 1000, 'tanggal_produksi' => now()->toDateString()]);
-    }
-
     private function assertKonflik(TestResponse $res, int $versiServer): void
     {
         $res->assertStatus(409)

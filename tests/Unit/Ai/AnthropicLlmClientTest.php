@@ -3,6 +3,8 @@
 namespace Tests\Unit\Ai;
 
 use App\Services\Ai\Llm\AnthropicLlmClient;
+use App\Services\Ai\Llm\KebijakanUlangLlm;
+use App\Services\Ai\Llm\KoneksiAnthropic;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmException;
 use App\Services\Ai\Llm\NullLlmClient;
@@ -18,7 +20,7 @@ class AnthropicLlmClientTest extends TestCase
 
     private function client(): AnthropicLlmClient
     {
-        return new AnthropicLlmClient(self::KEY, 'model-uji', 'https://llm.test', retries: 0);
+        return new AnthropicLlmClient(new KoneksiAnthropic(self::KEY, 'model-uji', 'https://llm.test'), kebijakanUlang: new KebijakanUlangLlm(retries: 0));
     }
 
     public function test_provider_dipilih_dari_config(): void
@@ -92,7 +94,7 @@ class AnthropicLlmClientTest extends TestCase
     public function test_tanpa_ulang_tidak_mengulang_429_sedangkan_pesan_biasa_diulang_sekali(): void
     {
         Sleep::fake();
-        $client = new AnthropicLlmClient(self::KEY, 'model-uji', 'https://llm.test', retries: 1, retrySleepMs: 1);
+        $client = new AnthropicLlmClient(new KoneksiAnthropic(self::KEY, 'model-uji', 'https://llm.test'), kebijakanUlang: new KebijakanUlangLlm(retries: 1, retrySleepMs: 1));
         $ok = ['model' => 'model-uji', 'stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => 'siap']]];
 
         // Pesan foto (tanpa_ulang): satu permintaan saja, 429 langsung menjadi galat "sibuk".
@@ -118,7 +120,7 @@ class AnthropicLlmClientTest extends TestCase
         $this->expectException(LlmException::class);
 
         try {
-            (new AnthropicLlmClient(null, 'm'))->chat([['role' => 'user', 'content' => 'x']], []);
+            (new AnthropicLlmClient(new KoneksiAnthropic(null, 'm')))->chat([['role' => 'user', 'content' => 'x']], []);
         } finally {
             Http::assertNothingSent();
         }

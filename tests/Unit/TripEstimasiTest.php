@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Models\JadwalDistribusi;
 use App\Models\TitikLayanan;
+use App\Services\Perjalanan\MasukanEstimasi;
 use App\Services\Perjalanan\TripNotificationService;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -18,8 +19,7 @@ class TripEstimasiTest extends TestCase
         return (new TripNotificationService)->hitungEstimasi(
             new JadwalDistribusi($jadwal),
             new TitikLayanan(['jarak_km' => $jarak]),
-            $berangkat,
-            $manual,
+            new MasukanEstimasi($berangkat, $manual),
         );
     }
 

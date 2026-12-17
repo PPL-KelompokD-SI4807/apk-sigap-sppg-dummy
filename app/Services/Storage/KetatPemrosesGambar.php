@@ -39,7 +39,7 @@ class KetatPemrosesGambar implements PemrosesGambar
             default => throw new BerkasDitolak('Jenis berkas tidak didukung.'),
         };
 
-        return new GambarSiap($isi, $mime, (string) config("unggahan.mime.{$mime}"), $lebar, $tinggi, false);
+        return new GambarSiap($isi, $mime, new DimensiGambar($lebar, $tinggi, false));
     }
 
     private function periksaJpeg(string $b): void

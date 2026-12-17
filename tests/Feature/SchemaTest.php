@@ -146,7 +146,7 @@ class SchemaTest extends TestCase
     public function test_komposisi_menu_bahan_dan_standar_gizi(): void
     {
         $sppg = Sppg::factory()->create();
-        $menu = Menu::factory()->gizi(480, 14, 9, 80, 5)->create(['sppg_id' => $sppg->id]);
+        $menu = Menu::factory()->gizi(['energi' => 480, 'protein' => 14, 'lemak' => 9, 'karbo' => 80, 'serat' => 5])->create(['sppg_id' => $sppg->id]);
         $bahan = BahanBaku::factory()->create(['sppg_id' => $sppg->id]);
         $menu->bahanBakus()->attach($bahan->id, ['gram_per_porsi' => 90]);
 

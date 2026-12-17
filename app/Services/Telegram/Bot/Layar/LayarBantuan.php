@@ -39,6 +39,6 @@ final class LayarBantuan extends LayarBacaDasar
 
     public function render(User $user, ?int $sppgId, KonteksLayar $konteks): BotLayar
     {
-        return new BotLayar(self::TEKS, ['inline_keyboard' => [[$konteks->tombol('Kembali', BotLayarRegistry::BERANDA, $sppgId)]]], true, true);
+        return new BotLayar(self::TEKS, ['inline_keyboard' => [[$konteks->tombol('Kembali', BotLayarRegistry::BERANDA, $sppgId)]]], true)->terlindungi();
     }
 }

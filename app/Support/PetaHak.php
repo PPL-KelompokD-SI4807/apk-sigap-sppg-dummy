@@ -86,32 +86,59 @@ final class PetaHak
         $sppg = $user->sppgAktifId() ?? $user->sppg_id;
         $probe = static fn (string $kelas): Model => (new $kelas)->forceFill(['sppg_id' => $sppg]);
 
-        $hasil['undang_pengguna'] = $gate->allows('create', User::class);
-        $hasil['reset_password_pengguna'] = $gate->allows('update', $probe(User::class));
-        $hasil['kelola_kepemilikan_sppg'] = $gate->allows('kelolaKepemilikan', $probe(User::class));
-        $hasil['undang_pic'] = $gate->allows('update', $probe(TitikLayanan::class));
-        $hasil['ajukan_menu'] = $gate->allows('ajukan', $probe(Menu::class));
-        $hasil['lihat_rincian_biaya'] = $gate->allows('lihatRincianBiaya', $probe(Menu::class));
-        $hasil['picu_perjalanan'] = $gate->allows('create', NotifikasiPerjalanan::class);
-        $hasil['susun_rekap'] = $gate->allows('create', RekapHarian::class);
-        $hasil['kirim_ulang_rekap'] = $gate->allows('update', $probe(RekapHarian::class));
-        $hasil['tindak_lanjut_keluhan'] = $gate->allows('update', $probe(FeedbackKeluhan::class));
-        $hasil['catat_mutasi_stok'] = $gate->allows('update', $probe(BahanBaku::class));
-        $hasil['catat_harga_pemasok'] = $gate->allows('catatHarga', $probe(Pemasok::class));
-        $hasil['lihat_ringkasan_jadwal_produksi'] = $gate->allows('viewRingkas', JadwalProduksi::class);
-        $hasil['lihat_mutasi_stok'] = $gate->allows('lihatMutasi', $probe(BahanBaku::class));
+        foreach (self::petaAksiProbe($probe) as $kunci => [$kemampuan, $target]) {
+            $hasil[$kunci] = $gate->allows($kemampuan, $target);
+        }
 
-        // Laporan BGN (R07): LaporanBgnPolicy bergerbang per jenis + SPPG. Probe: 30b (non-agregat, bernomor) untuk hak penuh,
-        // 30a (agregat) untuk hak agregat (investor), SPPG aktif pengguna; sama dengan LaporanBgnRequest::authorize.
-        $sppgLaporan = (int) ($user->sppgAktifId() ?? 0);
-        $hasil['lihat_laporan_bgn'] = $gate->allows('lihat', [LaporanBgn::class, JenisLaporanBgn::Harian, $sppgLaporan]);
-        $hasil['lihat_laporan_bgn_agregat'] = $gate->allows('lihat', [LaporanBgn::class, JenisLaporanBgn::Porsi, $sppgLaporan]);
-        $hasil['terbitkan_nomor_laporan_bgn'] = $gate->allows('terbitkanNomor', [LaporanBgn::class, JenisLaporanBgn::Harian, $sppgLaporan]);
+        $hasil = array_merge($hasil, self::aksiLaporanBgn($gate, $user));
 
         $tersedia = RingkasanDashboard::tersediaUntuk($user);
         $hasil['dashboard'] = ['tersedia' => $tersedia, 'profil' => $tersedia ? DashboardService::profilDari($user) : null];
 
         return $hasil;
+    }
+
+    /**
+     * Peta kunci aksi => [ability Policy, target probe/kelas] untuk aksi di luar Laporan BGN.
+     *
+     * @param  \Closure(string): Model  $probe
+     * @return array<string, array{string, mixed}>
+     */
+    private static function petaAksiProbe(\Closure $probe): array
+    {
+        return [
+            'undang_pengguna' => ['create', User::class],
+            'reset_password_pengguna' => ['update', $probe(User::class)],
+            'kelola_kepemilikan_sppg' => ['kelolaKepemilikan', $probe(User::class)],
+            'undang_pic' => ['update', $probe(TitikLayanan::class)],
+            'ajukan_menu' => ['ajukan', $probe(Menu::class)],
+            'lihat_rincian_biaya' => ['lihatRincianBiaya', $probe(Menu::class)],
+            'picu_perjalanan' => ['create', NotifikasiPerjalanan::class],
+            'susun_rekap' => ['create', RekapHarian::class],
+            'kirim_ulang_rekap' => ['update', $probe(RekapHarian::class)],
+            'tindak_lanjut_keluhan' => ['update', $probe(FeedbackKeluhan::class)],
+            'catat_mutasi_stok' => ['update', $probe(BahanBaku::class)],
+            'catat_harga_pemasok' => ['catatHarga', $probe(Pemasok::class)],
+            'lihat_ringkasan_jadwal_produksi' => ['viewRingkas', JadwalProduksi::class],
+            'lihat_mutasi_stok' => ['lihatMutasi', $probe(BahanBaku::class)],
+        ];
+    }
+
+    /**
+     * Laporan BGN (R07): LaporanBgnPolicy bergerbang per jenis + SPPG. Probe: 30b (non-agregat, bernomor) untuk hak penuh,
+     * 30a (agregat) untuk hak agregat (investor), SPPG aktif pengguna; sama dengan LaporanBgnRequest::authorize.
+     *
+     * @return array<string, bool>
+     */
+    private static function aksiLaporanBgn(mixed $gate, User $user): array
+    {
+        $sppgLaporan = (int) ($user->sppgAktifId() ?? 0);
+
+        return [
+            'lihat_laporan_bgn' => $gate->allows('lihat', [LaporanBgn::class, JenisLaporanBgn::Harian, $sppgLaporan]),
+            'lihat_laporan_bgn_agregat' => $gate->allows('lihat', [LaporanBgn::class, JenisLaporanBgn::Porsi, $sppgLaporan]),
+            'terbitkan_nomor_laporan_bgn' => $gate->allows('terbitkanNomor', [LaporanBgn::class, JenisLaporanBgn::Harian, $sppgLaporan]),
+        ];
     }
 
     /**

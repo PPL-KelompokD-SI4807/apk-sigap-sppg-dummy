@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai\Referensi;
 
+use App\Enums\Role;
 use App\Enums\StatusAiDraft;
 use App\Models\AiDraft;
 use App\Models\Scopes\SppgScope;
@@ -20,6 +21,9 @@ use Illuminate\Support\Facades\DB;
  * untuk slot PERTAMA (kode() = indeks slot + posisi kandidat) dan kandidat masih milik SPPG pengguna
  * (ResolverReferensi::denganId, hak baca dicek).
  * Pilihan hanya MENGUBAH PAYLOAD DRAF; data modul tetap hanya tersimpan setelah konfirmasi (Simpan/Lanjutkan).
+ *
+ * Bentuk slot dan kode tombol ada di SlotPilihanDraf; penyajian slot untuk Bot/Mini App di
+ * TampilanPilihanDraf.
  */
 class PilihanReferensiDraf
 {
@@ -28,10 +32,15 @@ class PilihanReferensiDraf
     /** Basis kode tombol (> ResolverReferensi::MAKS_PILIHAN): kode = indeks slot * KODE_BASIS + posisi kandidat. */
     public const KODE_BASIS = 8;
 
-    public function __construct(
-        private readonly DraftToolResolver $tools,
-        private readonly ResolverReferensi $resolver,
-    ) {}
+    private readonly DraftToolResolver $tools;
+
+    private readonly TampilanPilihanDraf $tampilan;
+
+    public function __construct(DraftToolResolver $tools, TampilanPilihanDraf $tampilan)
+    {
+        $this->tools = $tools;
+        $this->tampilan = $tampilan;
+    }
 
     /**
      * Slot pilihan tertunda yang berbentuk sah (urutan dipertahankan).
@@ -40,33 +49,7 @@ class PilihanReferensiDraf
      */
     public static function tertunda(AiDraft $draft): array
     {
-        $slots = ((array) $draft->payload)[self::KUNCI] ?? null;
-
-        if (! is_array($slots)) {
-            return [];
-        }
-
-        $sah = [];
-
-        foreach ($slots as $slot) {
-            if (! is_array($slot) || ! is_string($slot['jenis'] ?? null) || ! is_string($slot['kolom'] ?? null) || ! is_int($slot['indeks'] ?? null)
-                || ! is_array($slot['kandidat'] ?? null)) {
-                continue;
-            }
-
-            $sah[] = [
-                'jenis' => $slot['jenis'],
-                'kolom' => $slot['kolom'],
-                'indeks' => $slot['indeks'],
-                'dicari' => is_string($slot['dicari'] ?? null) ? $slot['dicari'] : '',
-                'jumlah' => is_string($slot['jumlah'] ?? null) ? $slot['jumlah'] : '',
-                'satuan' => is_string($slot['satuan'] ?? null) ? $slot['satuan'] : '',
-                'kandidat' => array_values(array_filter($slot['kandidat'], fn ($id) => is_int($id) && $id > 0)),
-                'lebih_banyak' => (bool) ($slot['lebih_banyak'] ?? false),
-            ];
-        }
-
-        return $sah;
+        return SlotPilihanDraf::tertunda($draft);
     }
 
     /** Tool pembuat draf bila mendukung pilihan rujukan. */
@@ -84,17 +67,7 @@ class PilihanReferensiDraf
      */
     public function berikut(User $user, AiDraft $draft): ?array
     {
-        $slot = self::tertunda($draft)[0] ?? null;
-        $tool = $this->tool($draft);
-        $jenis = JenisReferensi::dari($slot['jenis'] ?? null);
-
-        if ($slot === null || $tool === null || $jenis === null) {
-            return null;
-        }
-
-        $kandidat = ActingUser::run($user, fn () => array_values($this->resolver->banyakId($user, $jenis, $slot['kandidat'])));
-
-        return ['slot' => $slot, 'jenis' => $jenis, 'kandidat' => $kandidat, 'keterangan' => $tool->keteranganSlot($slot)];
+        return $this->tampilan->berikut($user, $draft);
     }
 
     /**
@@ -105,47 +78,17 @@ class PilihanReferensiDraf
      */
     public function untukTampilan(User $user, AiDraft $draft): array
     {
-        if ($this->tool($draft) === null) {
-            return [];
-        }
-
-        $hasil = [];
-
-        foreach (self::tertunda($draft) as $slot) {
-            $jenis = JenisReferensi::dari($slot['jenis']);
-
-            if ($jenis === null) {
-                continue;
-            }
-
-            $kandidat = ActingUser::run($user, fn () => array_values($this->resolver->banyakId($user, $jenis, $slot['kandidat'])));
-            $hasil[] = [
-                'kolom' => $slot['kolom'],
-                'indeks' => $slot['indeks'],
-                'jenis' => $jenis->kunci,
-                'dicari' => $slot['dicari'],
-                'jumlah' => $slot['jumlah'],
-                'satuan' => $slot['satuan'],
-                'kandidat' => array_map(fn (KandidatReferensi $k) => $k->toArray(), $kandidat),
-                'lebih_banyak' => $slot['lebih_banyak'],
-            ];
-        }
-
-        return $hasil;
+        return $this->tampilan->untukTampilan($user, $draft);
     }
 
     /**
-     * Kode tombol `ai_pilih` (bot_aksi.subjek_versi) = indeks slot * KODE_BASIS + posisi kandidat pada daftar slot.
-     * Token terikat ke SLOT (indeks baris placeholder) dan POSISI kandidat; ID kandidat diambil ulang dari draf saat
-     * ditekan. Null bila kandidat bukan bagian slot.
+     * Kode tombol `ai_pilih` untuk satu kandidat slot (lihat SlotPilihanDraf::kode).
      *
      * @param  array{indeks: int, kandidat: list<int>}  $slot
      */
     public static function kode(array $slot, int $kandidatId): ?int
     {
-        $posisi = array_search($kandidatId, $slot['kandidat'], true);
-
-        return $posisi === false || $posisi >= self::KODE_BASIS || $slot['indeks'] < 0 ? null : $slot['indeks'] * self::KODE_BASIS + $posisi;
+        return SlotPilihanDraf::kode($slot, $kandidatId);
     }
 
     /**
@@ -161,67 +104,122 @@ class PilihanReferensiDraf
         }
 
         return DB::transaction(function () use ($user, $draftId, $kode): HasilPilihan {
-            $draft = AiDraft::query()->withoutGlobalScope(SppgScope::class)->whereKey($draftId)->lockForUpdate()->first();
+            $draft = $this->draftSiap($user, $draftId);
 
-            if ($draft === null || ! $this->milik($user, $draft) || $draft->status !== StatusAiDraft::Pending || ! $draft->bisaDikonfirmasi()) {
+            if ($draft === null) {
                 return new HasilPilihan(HasilPilihan::TIDAK_BERLAKU);
             }
 
-            $tool = $this->tool($draft);
-            $slots = self::tertunda($draft);
-            $slot = $slots[0] ?? null;
-            $jenis = JenisReferensi::dari($slot['jenis'] ?? null);
-            $kandidatId = $kode < 0 || $slot === null || intdiv($kode, self::KODE_BASIS) !== $slot['indeks']
-                ? null
-                : ($slot['kandidat'][$kode % self::KODE_BASIS] ?? null);
+            $siap = $this->siapkanPilihan($user, $draft, $kode);
 
-            if ($tool === null || $jenis === null || ! is_int($kandidatId)) {
-                return new HasilPilihan(HasilPilihan::TIDAK_BERLAKU, $draft);
-            }
-
-            if (! $tool->isAvailableFor($user)) {
-                return new HasilPilihan(HasilPilihan::DITOLAK, $draft);
-            }
-
-            $hasil = ActingUser::run($user, fn () => $this->resolver->denganId($user, $jenis, $kandidatId));
-
-            if ($hasil->status === HasilResolusi::DITOLAK) {
-                return new HasilPilihan(HasilPilihan::DITOLAK, $draft);
-            }
-
-            if (! $hasil->tepat()) {
-                return new HasilPilihan(HasilPilihan::TIDAK_ADA, $draft, 'Pilihan itu sudah tidak tersedia. Pilih yang lain atau lengkapi di Mini App.');
-            }
-
-            $payload = ActingUser::run($user, fn () => $tool->terapkanPilihan($user, (array) $draft->payload, $slot, $hasil->item));
-
-            if (is_string($payload)) {
-                return new HasilPilihan(HasilPilihan::TIDAK_COCOK, $draft, $payload);
-            }
-
-            array_shift($slots);
-
-            if ($slots === []) {
-                unset($payload[self::KUNCI]);
-            } else {
-                $payload[self::KUNCI] = $slots;
-            }
-
-            $draft->forceFill(['payload' => $payload]);
-
-            if ($slots === []) {
-                $draft->forceFill(['confidence' => $this->keyakinanBaru($user, $draft, $tool, $slot['kolom'])]);
-            }
-
-            $draft->save();
-
-            return new HasilPilihan(HasilPilihan::DIPILIH, $draft->refresh());
+            return $siap instanceof HasilPilihan ? $siap : $this->terapkanPilihan($user, $draft, $siap);
         });
     }
 
-    /** Keyakinan kolom yang semua rujukannya kini terpilih: bawaan bila lolos Form Request, 0 bila masih bergalat. */
-    private function keyakinanBaru(User $user, AiDraft $draft, WriteDraftTool $tool, string $kolom): array
+    /**
+     * Tool, slot pertama, jenis, dan kandidat yang sah untuk kode tombol ini; HasilPilihan bila
+     * kode tidak berlaku atau tool tidak lagi tersedia untuk peran pengguna.
+     *
+     * @return HasilPilihan|array{tool: WriteDraftTool&MemakaiPilihanReferensi, slot: array<string, mixed>, slots: list<array<string, mixed>>, jenis: JenisReferensi, kandidatId: int}
+     */
+    private function siapkanPilihan(User $user, AiDraft $draft, int $kode): HasilPilihan|array
     {
+        $tool = $this->tool($draft);
+        $slots = self::tertunda($draft);
+        $slot = $slots[0] ?? null;
+        $jenis = JenisReferensi::dari($slot['jenis'] ?? null);
+        $kandidatId = SlotPilihanDraf::kandidatIdDari($slot, $kode);
+
+        if ($tool === null || $jenis === null || ! is_int($kandidatId)) {
+            return new HasilPilihan(HasilPilihan::TIDAK_BERLAKU, $draft);
+        }
+
+        if (! $tool->isAvailableFor($user)) {
+            return new HasilPilihan(HasilPilihan::DITOLAK, $draft);
+        }
+
+        return ['tool' => $tool, 'slot' => $slot, 'slots' => $slots, 'jenis' => $jenis, 'kandidatId' => $kandidatId];
+    }
+
+    /**
+     * Kandidat dimuat ulang ber-scope lalu diterapkan ke payload draf oleh tool pembuatnya.
+     *
+     * @param  array{tool: WriteDraftTool&MemakaiPilihanReferensi, slot: array<string, mixed>, slots: list<array<string, mixed>>, jenis: JenisReferensi, kandidatId: int}  $siap
+     */
+    private function terapkanPilihan(User $user, AiDraft $draft, array $siap): HasilPilihan
+    {
+        $tool = $siap['tool'];
+        $hasil = ActingUser::run($user, fn () => $this->tampilan->kandidatTepat($user, $siap['jenis'], $siap['kandidatId']));
+
+        if ($hasil->status === HasilResolusi::DITOLAK) {
+            return new HasilPilihan(HasilPilihan::DITOLAK, $draft);
+        }
+
+        if (! $hasil->tepat()) {
+            return new HasilPilihan(HasilPilihan::TIDAK_ADA, $draft, 'Pilihan itu sudah tidak tersedia. Pilih yang lain atau lengkapi di Mini App.');
+        }
+
+        $payload = ActingUser::run($user, fn () => $tool->terapkanPilihan($user, (array) $draft->payload, $siap['slot'], $hasil->item));
+
+        if (is_string($payload)) {
+            return new HasilPilihan(HasilPilihan::TIDAK_COCOK, $draft, $payload);
+        }
+
+        $this->simpanPilihan($user, $draft, ['tool' => $tool, 'slot' => $siap['slot'], 'slots' => $siap['slots'], 'payload' => $payload]);
+
+        return new HasilPilihan(HasilPilihan::DIPILIH, $draft->refresh());
+    }
+
+    /** Draf terkunci yang milik pengguna, terbuka, dan belum kedaluwarsa; null bila tidak siap dipilih. */
+    private function draftSiap(User $user, int $draftId): ?AiDraft
+    {
+        $query = AiDraft::query()->withoutGlobalScope(SppgScope::class);
+        $query->whereKey($draftId);
+        $draft = $query->lockForUpdate()->first();
+
+        return $draft === null || ! $this->milik($user, $draft) || $draft->status !== StatusAiDraft::Pending || ! $draft->bisaDikonfirmasi()
+            ? null
+            : $draft;
+    }
+
+    /**
+     * Simpan payload hasil pilihan: slot pertama dibuang, keyakinan diperbarui bila tak ada slot tersisa.
+     *
+     * @param  array{tool: WriteDraftTool, slot: array<string, mixed>, slots: list<array<string, mixed>>, payload: array<string, mixed>}  $konteks
+     */
+    private function simpanPilihan(User $user, AiDraft $draft, array $konteks): void
+    {
+        $tool = $konteks['tool'];
+        $slot = $konteks['slot'];
+        $slots = $konteks['slots'];
+        $payload = $konteks['payload'];
+        array_shift($slots);
+
+        if ($slots === []) {
+            unset($payload[self::KUNCI]);
+        } else {
+            $payload[self::KUNCI] = $slots;
+        }
+
+        $draft->forceFill(['payload' => $payload]);
+
+        if ($slots === []) {
+            $draft->forceFill(['confidence' => $this->keyakinanBaru($user, $draft, ['tool' => $tool, 'kolom' => $slot['kolom']])]);
+        }
+
+        $draft->save();
+    }
+
+    /**
+     * Keyakinan kolom yang semua rujukannya kini terpilih: bawaan bila lolos Form Request, 0 bila masih bergalat.
+     *
+     * @param  array{tool: WriteDraftTool, kolom: string}  $konteks
+     */
+    private function keyakinanBaru(User $user, AiDraft $draft, array $konteks): array
+    {
+        $tool = $konteks['tool'];
+        $kolom = $konteks['kolom'];
+
         $keyakinan = (array) ($draft->confidence ?? []);
         $cek = ActingUser::run($user, fn () => $tool->revalidate($user, $draft));
         $galat = $cek !== null && collect(array_keys($cek->errors))->contains(fn ($k) => explode('.', (string) $k)[0] === $kolom);
@@ -233,9 +231,13 @@ class PilihanReferensiDraf
     /** Pemilik + SPPG draf = SPPG pengguna SAAT INI (sama dengan AiDraftExecutor). Admin tidak memakai pilihan rujukan. */
     private function milik(User $user, AiDraft $draft): bool
     {
-        return (int) $draft->user_id === (int) $user->getKey()
-            && ! $user->isAdmin() && ! $user->isInvestor()
-            && $user->sppg_id !== null && $draft->sppg_id !== null
-            && (int) $draft->sppg_id === (int) $user->sppg_id;
+        ['user_id' => $pemilikId, 'sppg_id' => $sppgDraft] = $draft->only(['user_id', 'sppg_id']);
+        $sppgUser = $user->sppg_id;
+        $role = $user->role;
+
+        return (int) $pemilikId === (int) $user->getKey()
+            && $role !== Role::Admin && $role !== Role::Investor
+            && $sppgUser !== null && $sppgDraft !== null
+            && (int) $sppgDraft === (int) $sppgUser;
     }
 }

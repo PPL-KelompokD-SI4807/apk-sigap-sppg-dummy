@@ -55,14 +55,14 @@ abstract class BotTestCase extends PembelianTestCase
     }
 
     /** Tekan tombol callback sebagai $user (chat pribadi $user sendiri kecuali $chatId diberikan). */
-    protected function tekan(User $user, string $data, ?int $chatId = null, int $messageId = 55, string $chatType = 'private'): void
+    protected function tekan(User $user, string $data, ?int $chatId = null, string $chatType = 'private'): void
     {
         $this->kirim([
             'update_id' => 500000 + (++$this->cbSeq),
             'callback_query' => [
                 'id' => 'cb'.$this->cbSeq,
                 'from' => ['id' => (int) $user->telegram_id, 'is_bot' => false, 'first_name' => 'Siti'],
-                'message' => ['message_id' => $messageId, 'date' => time(), 'chat' => ['id' => $chatId ?? (int) $user->telegram_id, 'type' => $chatType]],
+                'message' => ['message_id' => 55, 'date' => time(), 'chat' => ['id' => $chatId ?? (int) $user->telegram_id, 'type' => $chatType]],
                 'chat_instance' => 'ci',
                 'data' => $data,
             ],

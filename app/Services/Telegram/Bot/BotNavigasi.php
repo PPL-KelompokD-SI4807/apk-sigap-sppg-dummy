@@ -57,56 +57,28 @@ class BotNavigasi
 
     private function periksaDanRender(User $user, string $layarId, ?int $sppgDiminta, KonteksLayar $konteks): BotNavHasil
     {
-        // a. Sesi penuh.
-        if (! $user->canAuthenticate() || ! $this->sesi->punyaSesiPenuh($user)) {
-            return BotNavHasil::gagal(BotNavHasil::TANPA_SESI);
+        [$layar, $konteks, $gagal] = $this->layarTervalidasi($user, $layarId, $konteks);
+
+        if ($gagal !== null) {
+            return $gagal;
         }
 
-        // b. Layar (id dapat berakhiran 2-4 = halaman ke-2..4 dari layar dasar).
-        [$dasar, $halaman] = BotLayarRegistry::pecahId($layarId);
-        $layar = $this->registry->cari($dasar);
-        $konteks = $halaman > 0 ? $konteks->denganHalaman($halaman) : $konteks;
+        /** @var LayarBaca $layar */
+        // d. SPPG efektif.
+        [$sppgId, $bisaMemilih, $ditolak] = $this->sppgEfektif($user, $sppgDiminta);
 
-        if ($layar === null) {
-            return BotNavHasil::gagal(BotNavHasil::TIDAK_TERSEDIA);
-        }
-
-        // c. RBAC peran saat ini.
-        if (! BotLayarRegistry::hakRbac($user, $layar->modul(), $layar->hak())) {
+        if ($ditolak) {
             return BotNavHasil::gagal(BotNavHasil::TIDAK_BERHAK);
         }
 
-        // d. SPPG efektif.
         $perluSppg = $layar->hak() !== LayarBaca::HAK_SESI || $layar->butuhSppg();
-
-        if ($user->isAdmin()) {
-            $sppgId = $sppgDiminta;
-            $bisaMemilih = true;
-        } elseif ($user->role === Role::Investor) {
-            $this->sppgAktif()->segarkanMilik($user);
-            $milik = $this->sppgAktif()->milik($user);
-            $sppgId = $sppgDiminta ?? (count($milik) === 1 ? $milik[0] : null);
-            $bisaMemilih = count($milik) > 1;
-        } else {
-            $sendiri = $user->sppg_id === null ? null : (int) $user->sppg_id;
-
-            // Peran satu-SPPG tidak pernah berpindah SPPG lewat token.
-            if ($sppgDiminta !== null && $sppgDiminta !== $sendiri) {
-                return BotNavHasil::gagal(BotNavHasil::TIDAK_BERHAK);
-            }
-
-            $sppgId = $sendiri;
-            $bisaMemilih = false;
-        }
 
         if ($perluSppg && $sppgId === null) {
             return BotNavHasil::gagal($bisaMemilih ? BotNavHasil::PILIH_SPPG : BotNavHasil::TIDAK_BERHAK);
         }
 
         // e. Jeda layar berat.
-        $jeda = $layar->jedaDetik();
-
-        if ($jeda > 0 && ! RateLimiter::attempt('tg:nav:'.(int) $user->getKey().':'.$layar->id(), 1, fn () => true, $jeda)) {
+        if ($this->jedaTerlampaui($user, $layar)) {
             return BotNavHasil::gagal(BotNavHasil::TERLALU_CEPAT);
         }
 
@@ -119,6 +91,70 @@ class BotNavigasi
             return BotNavHasil::ok($layar->render($user, $sppgId, $konteks));
         };
 
+        return $this->jalankanDalamKonteks($user, $sppgId, $jalankan);
+    }
+
+    /**
+     * Pemeriksaan awal: sesi penuh, layar terdaftar (id dapat berakhiran 2-4 = halaman ke-2..4 dari
+     * layar dasar), dan hak RBAC peran saat ini.
+     *
+     * @return array{?LayarBaca, KonteksLayar, ?BotNavHasil} [layar, konteks, hasil gagal]
+     */
+    private function layarTervalidasi(User $user, string $layarId, KonteksLayar $konteks): array
+    {
+        if (! $user->canAuthenticate() || ! $this->sesi->punyaSesiPenuh($user)) {
+            return [null, $konteks, BotNavHasil::gagal(BotNavHasil::TANPA_SESI)];
+        }
+
+        [$dasar, $halaman] = BotLayarRegistry::pecahId($layarId);
+        $layar = $this->registry->cari($dasar);
+        $konteks = $halaman > 0 ? $konteks->denganHalaman($halaman) : $konteks;
+
+        if ($layar === null) {
+            return [null, $konteks, BotNavHasil::gagal(BotNavHasil::TIDAK_TERSEDIA)];
+        }
+
+        if (! BotLayarRegistry::hakRbac($user, $layar->modul(), $layar->hak())) {
+            return [null, $konteks, BotNavHasil::gagal(BotNavHasil::TIDAK_BERHAK)];
+        }
+
+        return [$layar, $konteks, null];
+    }
+
+    /**
+     * SPPG efektif menurut peran: admin bebas memilih, investor dari pivot, peran satu-SPPG terkunci
+     * pada users.sppg_id (SPPG lain di token ditolak).
+     *
+     * @return array{?int, bool, bool} [sppgId, bisaMemilih, ditolak]
+     */
+    private function sppgEfektif(User $user, ?int $sppgDiminta): array
+    {
+        if ($user->isAdmin()) {
+            return [$sppgDiminta, true, false];
+        }
+
+        if ($user->role === Role::Investor) {
+            $this->sppgAktif()->segarkanMilik($user);
+            $milik = $this->sppgAktif()->milik($user);
+
+            return [$sppgDiminta ?? (count($milik) === 1 ? $milik[0] : null), count($milik) > 1, false];
+        }
+
+        $sendiri = $user->sppg_id === null ? null : (int) $user->sppg_id;
+
+        // Peran satu-SPPG tidak pernah berpindah SPPG lewat token.
+        return [$sendiri, false, $sppgDiminta !== null && $sppgDiminta !== $sendiri];
+    }
+
+    private function jedaTerlampaui(User $user, LayarBaca $layar): bool
+    {
+        $jeda = $layar->jedaDetik();
+
+        return $jeda > 0 && ! RateLimiter::attempt('tg:nav:'.(int) $user->getKey().':'.$layar->id(), 1, fn () => true, $jeda);
+    }
+
+    private function jalankanDalamKonteks(User $user, ?int $sppgId, \Closure $jalankan): BotNavHasil
+    {
         try {
             return ActingUser::run($user, fn (): BotNavHasil => match (true) {
                 $sppgId === null => $jalankan(),

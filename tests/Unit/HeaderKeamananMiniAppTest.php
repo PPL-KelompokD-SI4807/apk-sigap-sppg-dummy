@@ -10,12 +10,11 @@ use Tests\TestCase;
  */
 class HeaderKeamananMiniAppTest extends TestCase
 {
+    use MembacaHeaderNginx;
+
     private function header(string $nama): array
     {
-        $isi = file_get_contents(base_path('docker/nginx/snippets/headers-miniapp.conf'));
-        preg_match_all('/^add_header\s+'.preg_quote($nama, '/').'\s+"([^"]*)"/mi', $isi, $m);
-
-        return $m[1];
+        return $this->headerDari('docker/nginx/snippets/headers-miniapp.conf', $nama);
     }
 
     public function test_csp_tegak_membatasi_skrip_ke_asal_sendiri_dan_telegram(): void

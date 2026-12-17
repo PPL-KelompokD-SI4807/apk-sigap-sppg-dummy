@@ -9,7 +9,11 @@ use App\Http\Requests\Keuangan\UpdatePencairanRequest;
 use App\Http\Resources\Keuangan\PencairanDanaResource;
 use App\Models\PencairanDana;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Keuangan\BudgetService;
+use App\Services\Keuangan\KonteksPencatatanKeuangan;
+use App\Services\Keuangan\PerubahanPencairan;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -50,8 +54,8 @@ class PencairanDanaController extends ApiController
         $user = $request->user();
 
         $pencairan = DB::transaction(function () use ($user, $data, $bukti, $confirmer) {
-            $baru = $this->budget->catatPencairan($user, (int) $user->sppg_id, $data, $bukti);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'keuangan');
+            $baru = $this->budget->catatPencairan(new KonteksPencatatanKeuangan($user, (int) $user->sppg_id), $data, $bukti);
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'keuangan']));
 
             return $baru;
         });
@@ -73,8 +77,8 @@ class PencairanDanaController extends ApiController
         $user = $request->user();
 
         $hasil = DB::transaction(function () use ($user, $pencairanDana, $data, $bukti, $confirmer) {
-            $diperbarui = $this->budget->ubahPencairan($user, $pencairanDana, $data, $bukti);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'keuangan', (int) $diperbarui->id);
+            $diperbarui = $this->budget->ubahPencairan($user, $pencairanDana, new PerubahanPencairan($data, $bukti));
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'keuangan', 'targetId' => (int) $diperbarui->id]));
 
             return $diperbarui;
         });
@@ -85,7 +89,7 @@ class PencairanDanaController extends ApiController
     public function destroy(Request $request, PencairanDana $pencairanDana): Response
     {
         $this->authorize('delete', $pencairanDana);
-        $this->hapusDenganDraf($request, 'keuangan', (int) $pencairanDana->getKey(), fn () => $this->budget->hapusPencairan($pencairanDana));
+        $this->hapusDenganDraf($request, new PenghapusanDraf('keuangan', (int) $pencairanDana->getKey()), fn () => $this->budget->hapusPencairan($pencairanDana));
 
         return response()->noContent();
     }

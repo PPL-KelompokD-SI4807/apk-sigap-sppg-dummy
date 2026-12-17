@@ -10,7 +10,9 @@ use App\Models\Sppg;
 use App\Models\TitikLayanan;
 use App\Services\LaporanBgn\LaporanBgnPdfService;
 use App\Services\LaporanBgn\Pdf\Teks;
+use App\Services\Storage\KlasifikasiLampiran;
 use App\Services\Storage\SecureUploadService;
+use App\Services\Storage\TujuanLampiran;
 use App\Services\Telegram\TelegramApiException;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -341,7 +343,7 @@ class LaporanBgnPdfTest extends LaporanBgnTestCase
         Storage::fake('uploads');
         $this->forgetActor();
         $p = Pengeluaran::query()->withoutGlobalScopes()->where('sppg_id', $this->sppgA)->where('tanggal', '2026-11-03')->firstOrFail();
-        app(SecureUploadService::class)->unggah($this->berkas($this->bytesJpeg(1600, 1200)), $p, 'keuangan-pengeluaran', $this->akuntanA, 'nota');
+        app(SecureUploadService::class)->unggah($this->berkas($this->bytesJpeg(1600, 1200)), new TujuanLampiran($p, new KlasifikasiLampiran('keuangan-pengeluaran', 'nota'), $this->akuntanA));
 
         $tanpa = $this->halaman($this->buat('harian', '2026-11-02', '2026-11-02'));
         $dengan = $this->buat('harian', '2026-11-03', '2026-11-03');
@@ -370,7 +372,7 @@ class LaporanBgnPdfTest extends LaporanBgnTestCase
         $this->forgetActor();
         $p = Pengeluaran::query()->withoutGlobalScopes()->where('sppg_id', $this->sppgA)->whereNotNull('pembelian_bahan_id')->firstOrFail();
         $pembelian = PembelianBahan::query()->withoutGlobalScopes()->findOrFail($p->pembelian_bahan_id);
-        app(SecureUploadService::class)->unggah($this->berkas($this->bytesJpeg(800, 600)), $pembelian, 'pembelian-bahan', $this->akuntanA, 'nota');
+        app(SecureUploadService::class)->unggah($this->berkas($this->bytesJpeg(800, 600)), new TujuanLampiran($pembelian, new KlasifikasiLampiran('pembelian-bahan', 'nota'), $this->akuntanA));
 
         $teks = $this->teksPdf($this->buat('harian', '2026-11-02', '2026-11-02'));
         $this->assertStringContainsString('Bukti 1: 02-11-2026 - Bahan Baku Pangan - Rp120.000', $teks);
@@ -384,7 +386,7 @@ class LaporanBgnPdfTest extends LaporanBgnTestCase
         $this->forgetActor();
 
         foreach (Pengeluaran::query()->withoutGlobalScopes()->where('sppg_id', $this->sppgA)->whereDate('tanggal', '2026-11-02')->disetujui()->limit(4)->get() as $p) {
-            app(SecureUploadService::class)->unggah($this->berkas($this->bytesJpeg(300, 200)), $p, 'keuangan-pengeluaran', $this->akuntanA, 'nota');
+            app(SecureUploadService::class)->unggah($this->berkas($this->bytesJpeg(300, 200)), new TujuanLampiran($p, new KlasifikasiLampiran('keuangan-pengeluaran', 'nota'), $this->akuntanA));
         }
 
         $pdf = $this->buat('harian', '2026-11-02', '2026-11-02');

@@ -17,7 +17,7 @@ final class KunciVersi
     public static function periksa(Model $terkunci, ?int $versi, string $nama): void
     {
         if ($versi !== null && (int) $terkunci->getAttribute('versi') !== $versi) {
-            throw GalatAuth::respons(409, self::ALASAN, $nama.' sudah berubah. Muat ulang lalu ubah kembali.', tambahan: ['versi_server' => (int) $terkunci->getAttribute('versi')]);
+            throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN, $nama.' sudah berubah. Muat ulang lalu ubah kembali.'), GalatAuth::detail(tambahan: ['versi_server' => (int) $terkunci->getAttribute('versi')]));
         }
     }
 }

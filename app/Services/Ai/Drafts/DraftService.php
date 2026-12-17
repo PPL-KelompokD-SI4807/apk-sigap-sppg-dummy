@@ -22,13 +22,24 @@ use Symfony\Component\HttpKernel\Exception\GoneHttpException;
 class DraftService
 {
     /**
-     * @param  array<string, mixed>  $payload
-     * @param  array<string, float>  $confidence
+     * @param  array{user: User, module: string, action: AksiAiDraft, payload: array<string, mixed>,
+     *               confidence: array<string, float>, interactionId?: ?int, targetId?: ?int,
+     *               tool?: ?string, sidikTarget?: ?string}  $data
      *
      * @throws DraftLimitException
      */
-    public function create(User $user, string $module, AksiAiDraft $action, array $payload, array $confidence, ?int $interactionId = null, ?int $targetId = null, ?string $tool = null, ?string $sidikTarget = null): AiDraft
+    public function create(array $data): AiDraft
     {
+        $user = $data['user'];
+        $module = $data['module'];
+        $action = $data['action'];
+        $payload = $data['payload'];
+        $confidence = $data['confidence'];
+        $interactionId = $data['interactionId'] ?? null;
+        $targetId = $data['targetId'] ?? null;
+        $tool = $data['tool'] ?? null;
+        $sidikTarget = $data['sidikTarget'] ?? null;
+
         // Investor baca saja (R-06a). Peran satu-SPPG wajib punya SPPG; Admin (lintas SPPG) memiliki draf tanpa SPPG.
         if ($user->isInvestor() || ($user->sppg_id === null && ! $user->isAdmin())) {
             throw new DraftLimitException('Draf AI membutuhkan SPPG pengguna.');

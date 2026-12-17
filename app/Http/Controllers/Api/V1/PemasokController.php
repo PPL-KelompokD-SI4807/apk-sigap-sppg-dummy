@@ -12,6 +12,8 @@ use App\Http\Resources\Pemasok\PemasokResource;
 use App\Models\HargaPemasok;
 use App\Models\Pemasok;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -61,7 +63,7 @@ class PemasokController extends ApiController
             }
 
             $pemasok->save();
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'pemasok');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'pemasok']));
 
             return $pemasok;
         });
@@ -73,7 +75,7 @@ class PemasokController extends ApiController
     {
         DB::transaction(function () use ($request, $pemasok, $confirmer): void {
             $pemasok->update($request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'pemasok', $pemasok->getKey());
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'pemasok', 'targetId' => $pemasok->getKey()]));
         });
 
         return new PemasokResource($pemasok->refresh()->loadCount('bahanBakus'));
@@ -84,7 +86,7 @@ class PemasokController extends ApiController
         $this->authorize('delete', $pemasok);
 
         // Hapus lunak saja (SoftDeletes); forceDelete ditolak policy dan tidak ada endpointnya.
-        $this->hapusDenganDraf($request, 'pemasok', (int) $pemasok->getKey(), fn () => $pemasok->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf('pemasok', (int) $pemasok->getKey()), fn () => $pemasok->delete());
 
         return response()->noContent();
     }

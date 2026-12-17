@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
  * Helper controller modul untuk field berkas opsional/wajib (mis. foto, nota, bukti).
  *
  *   $gambar = $this->siapkanGambar($request, ['foto', 'berita_acara']);   // di luar transaksi
- *   DB::transaction(fn () => ... $this->unggahan()->simpan($gambar['foto'], $model, 'modul', $user, 'foto'));
+ *   DB::transaction(fn () => ... $this->unggahan()->simpan($gambar['foto'], new TujuanLampiran($model, new KlasifikasiLampiran('modul', 'foto'), $user)));
  *
  * Berkas tersimpan otomatis dihapus bila transaksi di-rollback (SecureUploadService::simpan).
  */

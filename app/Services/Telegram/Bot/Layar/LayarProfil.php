@@ -34,7 +34,8 @@ final class LayarProfil extends LayarModulDasar
 
     public function render(User $user, ?int $sppgId, KonteksLayar $konteks): BotLayar
     {
-        $sppg = $user->sppg_id === null ? null : Sppg::query()->withoutGlobalScopes()->whereKey($user->sppg_id)->value('nama');
+        $kueriSppg = Sppg::query()->withoutGlobalScopes();
+        $sppg = $user->sppg_id === null ? null : $kueriSppg->whereKey($user->sppg_id)->value('nama');
         $isi = [
             '- '.self::e('Nama: '.FormatLayar::nama($user->name)),
             '- '.self::e('Peran: '.$user->role->label()),
@@ -46,6 +47,6 @@ final class LayarProfil extends LayarModulDasar
 
         $isi[] = '- '.self::e('SPPG: '.FormatLayar::nama($sppg));
 
-        return $this->susun($user, null, $konteks, $isi);
+        return $this->susun($konteks->untuk($user, null), $isi);
     }
 }

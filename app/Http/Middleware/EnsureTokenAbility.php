@@ -32,8 +32,8 @@ class EnsureTokenAbility
 
         if (! $sah) {
             throw $ability === SesiService::ABILITY_PRA_LOGIN
-                ? GalatAuth::respons(403, GalatAuth::BUKAN_PRA_LOGIN, 'Endpoint ini hanya untuk proses masuk. Buka ulang Mini App.')
-                : GalatAuth::respons(403, GalatAuth::PERLU_LOGIN_PENUH, 'Silakan masuk dengan username/no telepon dan password terlebih dahulu.');
+                ? GalatAuth::respons(GalatAuth::inti(403, GalatAuth::BUKAN_PRA_LOGIN, 'Endpoint ini hanya untuk proses masuk. Buka ulang Mini App.'))
+                : GalatAuth::respons(GalatAuth::inti(403, GalatAuth::PERLU_LOGIN_PENUH, 'Silakan masuk dengan username/no telepon dan password terlebih dahulu.'));
         }
 
         return $next($request);

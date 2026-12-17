@@ -15,11 +15,6 @@ use Illuminate\Support\Facades\Event;
 
 class MutuTest extends GrupBTestCase
 {
-    private function jadwal(array $attrs = []): JadwalProduksi
-    {
-        return JadwalProduksi::factory()->create(array_merge(['sppg_id' => $this->sppgA->id, 'target_porsi' => 1000, 'tanggal_produksi' => now()->toDateString()], $attrs));
-    }
-
     private function payload(JadwalProduksi $jadwal, array $override = []): array
     {
         return array_merge([

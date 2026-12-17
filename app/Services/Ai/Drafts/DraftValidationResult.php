@@ -5,19 +5,32 @@ namespace App\Services\Ai\Drafts;
 /** Hasil validasi dry-run payload draf terhadap Form Request modul. */
 final class DraftValidationResult
 {
+    public readonly bool $authorized;
+
+    /** @var array<string, list<string>> galat per field (kunci Laravel, mis. "items.0.jumlah") */
+    public readonly array $errors;
+
+    /** @var array<string, float> keyakinan per field tingkat atas (0 = perlu dicek) */
+    public readonly array $confidence;
+
+    /** @var array<string, mixed> subset payload yang lolos validasi */
+    public readonly array $valid;
+
+    /** @var list<string>|null kunci tingkat atas yang diatur Form Request (null = tidak diketahui) */
+    public readonly ?array $ruleKeys;
+
     /**
-     * @param  array<string, list<string>>  $errors  galat per field (kunci Laravel, mis. "items.0.jumlah")
-     * @param  array<string, float>  $confidence  keyakinan per field tingkat atas (0 = perlu dicek)
-     * @param  array<string, mixed>  $valid  subset payload yang lolos validasi
-     * @param  list<string>|null  $ruleKeys  kunci tingkat atas yang diatur Form Request (null = tidak diketahui)
+     * @param  array{authorized: bool, errors?: array<string, list<string>>, confidence?: array<string, float>,
+     *               valid?: array<string, mixed>, ruleKeys?: list<string>|null}  $data
      */
-    public function __construct(
-        public readonly bool $authorized,
-        public readonly array $errors = [],
-        public readonly array $confidence = [],
-        public readonly array $valid = [],
-        public readonly ?array $ruleKeys = null,
-    ) {}
+    public function __construct(array $data)
+    {
+        $this->authorized = $data['authorized'];
+        $this->errors = $data['errors'] ?? [];
+        $this->confidence = $data['confidence'] ?? [];
+        $this->valid = $data['valid'] ?? [];
+        $this->ruleKeys = $data['ruleKeys'] ?? null;
+    }
 
     /**
      * Saring payload ke kunci yang diatur Form Request. Kunci lain (mis. total/status/satuan yang diisi server)

@@ -38,34 +38,56 @@ abstract class LayarModulDasar extends LayarBacaDasar
     }
 
     /**
+     * Susun kerangka layar: judul (+ nama SPPG), isi, catatan batas daftar, waktu diperbarui, dan papan tombol.
+     * Pengguna dan SPPG efektif dibaca dari konteks (KonteksLayar::untuk).
+     *
      * @param  list<string>  $isi  baris HTML yang SUDAH di-escape (tanggung jawab subkelas)
-     * @param  bool  $berhalaman  layar punya paginasi (halaman dari $konteks->halaman)
-     * @param  bool  $adaLagi  ada halaman berikutnya
-     * @param  list<list<array<string, mixed>>>  $barisTombol  tombol tambahan di atas paginasi dan kaki
-     * @param  bool  $namaSppg  tampilkan nama SPPG terpilih pada judul
      */
-    protected function susun(User $user, ?int $sppgId, KonteksLayar $konteks, array $isi, bool $berhalaman = false, bool $adaLagi = false, array $barisTombol = [], bool $namaSppg = true): BotLayar
+    protected function susun(KonteksLayar $konteks, array $isi, ?OpsiSusunLayar $opsi = null): BotLayar
     {
-        $halaman = $berhalaman ? $konteks->halaman : 0;
-        $nama = $sppgId === null || ! $namaSppg ? null : Sppg::query()->withoutGlobalScopes()->whereKey($sppgId)->value('nama');
-        $judul = '<b>'.TelegramBotService::escapeHtml($this->judul()).'</b>'
-            .($nama === null ? '' : ' - <b>'.TelegramBotService::escapeHtml((string) $nama).'</b>')
-            .($halaman > 0 ? ' (hal. '.($halaman + 1).')' : '');
+        $opsi ??= OpsiSusunLayar::dasar();
+        $teks = [$this->judulTeks($konteks, $opsi), ...$isi];
 
-        $teks = [$judul, ...$isi];
-
-        if ($berhalaman && $adaLagi && $halaman >= $this->halamanMaks() - 1) {
+        if ($opsi->berhalaman && $opsi->adaLagi && $konteks->halaman >= $this->halamanMaks() - 1) {
             $teks[] = '<i>Daftar dibatasi '.(BotLayarService::PER_HALAMAN * $this->halamanMaks()).' baris. Selengkapnya di Mini App.</i>';
         }
 
         $teks[] = '<i>Diperbarui '.Carbon::now(FormatLayar::zona())->format('H:i').'</i>';
 
-        $papan = $barisTombol;
+        return new BotLayar(implode("\n", $teks), ['inline_keyboard' => $this->papanTombol($konteks, $opsi)], true)->terlindungi();
+    }
 
-        if ($berhalaman) {
+    private function judulTeks(KonteksLayar $konteks, OpsiSusunLayar $opsi): string
+    {
+        $halaman = $opsi->berhalaman ? $konteks->halaman : 0;
+        $nama = $opsi->namaSppg ? self::namaSppg($konteks->sppgId) : null;
+
+        return '<b>'.TelegramBotService::escapeHtml($this->judul()).'</b>'
+            .($nama === null ? '' : ' - <b>'.TelegramBotService::escapeHtml($nama).'</b>')
+            .($halaman > 0 ? ' (hal. '.($halaman + 1).')' : '');
+    }
+
+    private static function namaSppg(?int $sppgId): ?string
+    {
+        if ($sppgId === null) {
+            return null;
+        }
+
+        $query = Sppg::query()->withoutGlobalScopes();
+
+        return $query->whereKey($sppgId)->value('nama');
+    }
+
+    /** @return list<list<array<string, mixed>>> */
+    private function papanTombol(KonteksLayar $konteks, OpsiSusunLayar $opsi): array
+    {
+        $halaman = $opsi->berhalaman ? $konteks->halaman : 0;
+        $papan = $opsi->barisTombol;
+
+        if ($opsi->berhalaman) {
             $navigasi = array_values(array_filter([
-                $halaman > 0 ? $konteks->tombolHalaman('Sebelumnya', $this->id(), $sppgId, $halaman - 1) : null,
-                $adaLagi && $halaman < $this->halamanMaks() - 1 ? $konteks->tombolHalaman('Berikutnya', $this->id(), $sppgId, $halaman + 1) : null,
+                $halaman > 0 ? $konteks->tombolHalaman('Sebelumnya', $this->id(), $halaman - 1) : null,
+                $opsi->adaLagi && $halaman < $this->halamanMaks() - 1 ? $konteks->tombolHalaman('Berikutnya', $this->id(), $halaman + 1) : null,
             ]));
 
             if ($navigasi !== []) {
@@ -73,9 +95,10 @@ abstract class LayarModulDasar extends LayarBacaDasar
             }
         }
 
-        $papan = [...$papan, ...BotTombol::kaki($konteks, BotLayarRegistry::idHalaman($this->id(), $halaman), $this->induk(), $sppgId, $this->tombolAplikasi($user, $sppgId))];
+        $papan = [...$papan, ...BotTombol::kaki($konteks, BotLayarRegistry::idHalaman($this->id(), $halaman), $this->induk())];
+        $aplikasi = $konteks->user === null ? null : $this->tombolAplikasi($konteks->user, $konteks->sppgId);
 
-        return new BotLayar(implode("\n", $teks), ['inline_keyboard' => $papan], true, true);
+        return $aplikasi === null ? $papan : [...$papan, [$aplikasi]];
     }
 
     /** @return array<string, mixed>|null */

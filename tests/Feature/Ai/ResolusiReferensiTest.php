@@ -81,7 +81,7 @@ class ResolusiReferensiTest extends MasterApiTestCase
     {
         $this->forgetActor();
 
-        return ActingUser::run($user, fn () => app(ResolverReferensi::class)->denganNama($user, JenisReferensi::bahanBaku(), $nama));
+        return ActingUser::run($user, fn () => app(ResolverReferensi::class)->denganNama($user, JenisReferensi::bahanBaku(), ['nama' => $nama]));
     }
 
     /** Gabungan pesan galat kolom draf (untuk pencarian teks). */

@@ -25,13 +25,14 @@ class KepemilikanSppgService
      */
     public function daftar(User $investor): array
     {
-        return DB::table('investor_sppg')
+        $kueri = DB::table('investor_sppg')
             ->join('sppgs', 'sppgs.id', '=', 'investor_sppg.sppg_id')
             ->where('investor_sppg.user_id', $investor->getKey())
-            ->whereNull('sppgs.deleted_at')
-            ->orderBy('sppgs.nama')->orderBy('sppgs.id')
-            ->get(['sppgs.id', 'sppgs.kode', 'sppgs.nama'])
-            ->map(fn ($r) => ['id' => (int) $r->id, 'kode' => (string) $r->kode, 'nama' => (string) $r->nama])
+            ->whereNull('sppgs.deleted_at');
+        $baris = $kueri->orderBy('sppgs.nama')->orderBy('sppgs.id')
+            ->get(['sppgs.id', 'sppgs.kode', 'sppgs.nama']);
+
+        return $baris->map(fn ($item) => ['id' => (int) $item->id, 'kode' => (string) $item->kode, 'nama' => (string) $item->nama])
             ->all();
     }
 

@@ -6,6 +6,7 @@ use App\Enums\HasilMutu;
 use App\Enums\StatusJadwalDistribusi;
 use App\Enums\StatusJadwalProduksi;
 use App\Enums\StatusPersetujuanMenu;
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\JadwalProduksi;
 use App\Support\PetaHak;
 use Illuminate\Http\Request;
@@ -14,6 +15,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin JadwalProduksi */
 class JadwalProduksiResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -22,15 +25,9 @@ class JadwalProduksiResource extends JsonResource
         $mutu = $j->relationLoaded('pemeriksaanTerbaru') ? $j->pemeriksaanTerbaru : $j->pemeriksaanMutuTerbaru();
 
         return [
-            'id' => $j->id,
-            'sppg_id' => $j->sppg_id,
+            ...$this->identitasSppg($j),
             'menu_id' => $j->menu_id,
-            'menu' => $this->whenLoaded('menu', fn () => $j->menu === null ? null : [
-                'id' => $j->menu->id,
-                'nama_menu' => $j->menu->nama_menu,
-                'kelompok_sasaran' => $j->menu->kelompok_sasaran?->value,
-                'status_persetujuan' => $j->menu->status_persetujuan?->value,
-            ]),
+            'menu' => $this->whenLoaded('menu', fn () => $this->menu($j)),
             // R-06b-2 (S2): dihitung saat baca dari status menu sekarang; true = menu kembali ke draf/ditolak
             // setelah dijadwalkan, jadwal tidak dapat dimasak sebelum menu disetujui lagi.
             'menu_belum_disetujui' => $j->menu === null || $j->menu->status_persetujuan !== StatusPersetujuanMenu::Disetujui,
@@ -43,15 +40,13 @@ class JadwalProduksiResource extends JsonResource
             'catatan' => $j->catatan,
             'porsi_terjadwal_distribusi' => $this->when(
                 $j->getAttribute('porsi_terjadwal_distribusi') !== null || $j->relationLoaded('jadwalDistribusis'),
-                fn () => (int) ($j->getAttribute('porsi_terjadwal_distribusi')
-                    ?? $j->jadwalDistribusis->where('status', '!=', StatusJadwalDistribusi::Dibatalkan)->sum('jumlah_porsi')),
+                fn () => $this->porsiTerjadwalDistribusi($j),
             ),
             'status_mutu' => $mutu?->hasil?->value,
             'layak_distribusi' => $mutu?->hasil === HasilMutu::Layak,
             'izin' => $this->izin($request, $j),
             'versi' => (int) $j->versi,
-            'created_at' => $j->created_at?->toIso8601String(),
-            'updated_at' => $j->updated_at?->toIso8601String(),
+            ...$this->capWaktu($j),
         ];
     }
 
@@ -67,5 +62,24 @@ class JadwalProduksiResource extends JsonResource
         $izin['hapus'] = $izin['hapus'] && in_array($j->status, [StatusJadwalProduksi::Direncanakan, StatusJadwalProduksi::Dibatalkan], true);
 
         return $izin;
+    }
+
+    /** @return array<string, mixed>|null */
+    private function menu(JadwalProduksi $j): ?array
+    {
+        $menu = $j->menu;
+
+        return $menu === null ? null : [
+            'id' => $menu->id,
+            'nama_menu' => $menu->nama_menu,
+            'kelompok_sasaran' => $menu->kelompok_sasaran?->value,
+            'status_persetujuan' => $menu->status_persetujuan?->value,
+        ];
+    }
+
+    private function porsiTerjadwalDistribusi(JadwalProduksi $j): int
+    {
+        return (int) ($j->getAttribute('porsi_terjadwal_distribusi')
+            ?? $j->jadwalDistribusis->where('status', '!=', StatusJadwalDistribusi::Dibatalkan)->sum('jumlah_porsi'));
     }
 }

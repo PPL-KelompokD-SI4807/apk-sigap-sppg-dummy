@@ -12,7 +12,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  */
 abstract class PerjalananEvent implements ShouldDispatchAfterCommit
 {
-    use Dispatchable;
+    use Dispatchable, IsiMuatanEvent;
 
     public readonly int $id;
 
@@ -39,16 +39,7 @@ abstract class PerjalananEvent implements ShouldDispatchAfterCommit
      */
     public function __construct(array $data)
     {
-        $this->id = $data['id'];
-        $this->sppgId = $data['sppgId'];
-        $this->jadwalDistribusiId = $data['jadwalDistribusiId'];
-        $this->titikLayananId = $data['titikLayananId'];
-        $this->titikLayananNama = $data['titikLayananNama'];
-        $this->picNama = $data['picNama'];
-        $this->picTelegramChatId = $data['picTelegramChatId'];
-        $this->dialihkanKeKepala = $data['dialihkanKeKepala'];
-        $this->status = $data['status'];
-        $this->estimasiTiba = $data['estimasiTiba'];
+        $this->isiMuatan($data);
     }
 
     public static function dari(NotifikasiPerjalanan $n): static

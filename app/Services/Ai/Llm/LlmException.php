@@ -50,32 +50,51 @@ class LlmException extends RuntimeException
 
     public const KODE_TOOL_GAGAL = 'tool_use_failed';
 
-    /**
-     * @param  string|null  $kodePenyedia  error.code penyedia (mis. tool_use_failed, rate_limit_exceeded), pola [a-z0-9_.-]
-     * @param  string|null  $tipePenyedia  error.type penyedia (mis. invalid_request_error), pola sama
-     * @param  string|null  $tool  nama tool yang ditolak, HANYA bila termasuk tool yang dikirim pada permintaan
-     * @param  list<string>  $masalah  kode masalah validasi buatan sistem (tipe, wajib, enum, batas, ...)
-     * @param  list<string>  $jalur  JSON pointer argumen yang ditolak (mis. /bahan/0/bahan_baku_id), tanpa nilai
-     * @param  array<string, mixed>|null  $argumenGagal  argumen tool dari failed_generation (keluaran model, data TAK
-     *                                                   tepercaya). TIDAK PERNAH di-log (tidak ada di konteksLog) atau
-     *                                                   dikirim balik; hanya dipakai AiAgentService untuk draf "perlu
-     *                                                   diperbaiki" lewat pipeline tool biasa setelah percobaan ulang gagal.
-     */
+    public readonly string $category;
+
+    public readonly ?int $status;
+
+    public readonly ?string $detail;
+
+    public readonly ?string $kodePenyedia;
+
+    public readonly ?string $tipePenyedia;
+
+    public readonly ?string $tool;
+
+    /** @var list<string> */
+    public readonly array $masalah;
+
+    /** @var list<string> */
+    public readonly array $jalur;
+
+    /** @var array<string, mixed>|null */
+    public readonly ?array $argumenGagal;
+
+    public readonly ?string $batas;
+
+    public readonly ?float $retryAfter;
+
     public function __construct(
-        string $message = 'Layanan LLM tidak tersedia.',
-        public readonly string $category = self::TIDAK_TERSEDIA,
-        public readonly ?int $status = null,
-        public readonly ?string $detail = null,
-        public readonly ?string $kodePenyedia = null,
-        public readonly ?string $tipePenyedia = null,
-        public readonly ?string $tool = null,
-        public readonly array $masalah = [],
-        public readonly array $jalur = [],
-        public readonly ?array $argumenGagal = null,
-        public readonly ?string $batas = null,
-        public readonly ?float $retryAfter = null,
+        IntiGalatLlm $inti = new IntiGalatLlm,
+        ?DetailGalatPenyedia $penyedia = null,
+        ?BatasLajuLlm $batasLaju = null,
     ) {
-        parent::__construct($message);
+        parent::__construct($inti->message);
+        $penyedia ??= new DetailGalatPenyedia;
+        $batasLaju ??= new BatasLajuLlm;
+        $toolDitolak = $penyedia->toolDitolak ?? new RingkasanToolDitolak;
+        $this->category = $inti->category;
+        $this->status = $inti->status;
+        $this->detail = $inti->detail;
+        $this->kodePenyedia = $penyedia->kode;
+        $this->tipePenyedia = $penyedia->tipe;
+        $this->tool = $toolDitolak->tool;
+        $this->masalah = $toolDitolak->masalah;
+        $this->jalur = $toolDitolak->jalur;
+        $this->argumenGagal = $toolDitolak->argumen;
+        $this->batas = $batasLaju->batas;
+        $this->retryAfter = $batasLaju->retryAfter;
     }
 
     /** Jenis batas laju penyedia dari pesan galat 429/413 (kosakata tetap; pesan mentah tidak disimpan). */
@@ -118,22 +137,18 @@ class LlmException extends RuntimeException
         // 429 yang jelas per MENIT tetap "sibuk" walau Retry-After > 60 (batas panjang ditangani retry_after_maks).
         $dasar = self::fromStatus($status, $status === 429 && $batas === self::BATAS_TPM ? null : $retryAfterSeconds);
 
+        [$tipe, $tool, $masalah, $jalur, $argumen] = KategoriGalatPenyedia::infoTool($info);
+
         if ($status === 400 && $kode === self::KODE_TOOL_GAGAL) {
-            return new self('Penyedia LLM menolak tool call model (HTTP 400).', self::TOOL_GAGAL, $status, self::KODE_TOOL_GAGAL,
-                $kode, $info['tipe'] ?? null, $info['tool'] ?? null, $info['masalah'] ?? [], $info['jalur'] ?? [], $info['argumen'] ?? null);
+            return new self(new IntiGalatLlm('Penyedia LLM menolak tool call model (HTTP 400).', self::TOOL_GAGAL, $status, self::KODE_TOOL_GAGAL),
+                new DetailGalatPenyedia($kode, $tipe, new RingkasanToolDitolak($tool, $masalah, $jalur, $argumen)));
         }
 
-        $kategori = match (true) {
-            // Konteks/permintaan melebihi batas model = terlalu besar (bukan "tidak tersedia").
-            $status === 400 && in_array($kode, self::KODE_TERLALU_BESAR, true) => self::TERLALU_BESAR,
-            // 429 batas HARIAN (token/permintaan per hari) = kuota habis, bukan lonjakan sesaat.
-            $status === 429 && in_array($batas, [self::BATAS_TPD, self::BATAS_RPD], true) => self::KUOTA,
-            default => $dasar->category,
-        };
+        $kategori = KategoriGalatPenyedia::dari($status, $kode, $batas, $dasar->category);
 
-        return new self($dasar->getMessage(), $kategori, $status, $dasar->detail,
-            $kode, $info['tipe'] ?? null, $info['tool'] ?? null, $info['masalah'] ?? [], $info['jalur'] ?? [],
-            batas: $batas, retryAfter: $retryAfterSeconds);
+        return new self(new IntiGalatLlm($dasar->getMessage(), $kategori, $status, $dasar->detail),
+            new DetailGalatPenyedia($kode, $tipe, new RingkasanToolDitolak($tool, $masalah, $jalur)),
+            new BatasLajuLlm($batas, $retryAfterSeconds));
     }
 
     public function toolGagal(): bool
@@ -154,7 +169,8 @@ class LlmException extends RuntimeException
     public static function untukVision(self $e): self
     {
         if ($e->modelTidakAda()) {
-            return new self('Model vision tidak tersedia di penyedia.', self::VISION_TIDAK_TERSEDIA, $e->status, 'model_tidak_ada', $e->kodePenyedia, $e->tipePenyedia);
+            return new self(new IntiGalatLlm('Model vision tidak tersedia di penyedia.', self::VISION_TIDAK_TERSEDIA, $e->status, 'model_tidak_ada'),
+                new DetailGalatPenyedia($e->kodePenyedia, $e->tipePenyedia));
         }
 
         return in_array($e->category, [self::SIBUK, self::KUOTA, self::KONFIGURASI, self::TERLALU_BESAR, self::GAMBAR_TIDAK_DIDUKUNG, self::VISION_TIDAK_TERSEDIA, self::GAMBAR_BURAM, self::BUKAN_DOKUMEN], true)
@@ -165,17 +181,17 @@ class LlmException extends RuntimeException
     /** Konfigurasi: batas token per menit/hari lebih kecil dari biaya SATU gambar (tidak akan pernah cukup). */
     public static function anggaranGambarTidakCukup(): self
     {
-        return new self('Batas token Agen AI lebih kecil dari biaya satu gambar (konfigurasi).', self::VISION_TIDAK_TERSEDIA, null, 'batas_token_gambar');
+        return new self(new IntiGalatLlm('Batas token Agen AI lebih kecil dari biaya satu gambar (konfigurasi).', self::VISION_TIDAK_TERSEDIA, null, 'batas_token_gambar'));
     }
 
     public static function fotoBuram(): self
     {
-        return new self('Tulisan pada foto tidak terbaca.', self::GAMBAR_BURAM, null, 'tidak_terbaca');
+        return new self(new IntiGalatLlm('Tulisan pada foto tidak terbaca.', self::GAMBAR_BURAM, null, 'tidak_terbaca'));
     }
 
     public static function bukanDokumen(): self
     {
-        return new self('Foto bukan dokumen dan tanpa keterangan.', self::BUKAN_DOKUMEN, null, 'bukan_dokumen');
+        return new self(new IntiGalatLlm('Foto bukan dokumen dan tanpa keterangan.', self::BUKAN_DOKUMEN, null, 'bukan_dokumen'));
     }
 
     /**
@@ -202,7 +218,7 @@ class LlmException extends RuntimeException
 
     public static function notConfigured(): self
     {
-        return new self('Agen AI belum dikonfigurasi.', self::KONFIGURASI, null, 'belum_dikonfigurasi');
+        return new self(new IntiGalatLlm('Agen AI belum dikonfigurasi.', self::KONFIGURASI, null, 'belum_dikonfigurasi'));
     }
 
     /** Kategori dari status HTTP penyedia (body respons sengaja tidak dibaca). */
@@ -220,62 +236,49 @@ class LlmException extends RuntimeException
 
         $detail = $status >= 300 && $status < 400 ? 'redirect' : null;
 
-        return new self('Layanan LLM menolak permintaan (HTTP '.$status.').', $category, $status, $detail);
+        return new self(new IntiGalatLlm('Layanan LLM menolak permintaan (HTTP '.$status.').', $category, $status, $detail));
     }
 
     public static function timeout(): self
     {
-        return new self('Layanan LLM tidak dapat dihubungi (timeout/koneksi).', self::TIDAK_TERSEDIA, null, 'timeout');
+        return new self(new IntiGalatLlm('Layanan LLM tidak dapat dihubungi (timeout/koneksi).', self::TIDAK_TERSEDIA, null, 'timeout'));
     }
 
     public static function invalidResponse(): self
     {
-        return new self('Respons layanan LLM tidak dapat dibaca.', self::RESPONS_RUSAK, null, 'json');
+        return new self(new IntiGalatLlm('Respons layanan LLM tidak dapat dibaca.', self::RESPONS_RUSAK, null, 'json'));
     }
 
     /** Pelindung token global (bukan dari penyedia): sistem menolak sebelum memanggil penyedia. */
     public static function busy(string $detail = 'token_per_menit'): self
     {
-        return new self('Pelindung token Agen AI aktif.', self::SIBUK, null, $detail);
+        return new self(new IntiGalatLlm('Pelindung token Agen AI aktif.', self::SIBUK, null, $detail));
     }
 
     public static function quota(string $detail = 'token_per_hari'): self
     {
-        return new self('Kuota token Agen AI habis.', self::KUOTA, null, $detail);
+        return new self(new IntiGalatLlm('Kuota token Agen AI habis.', self::KUOTA, null, $detail));
     }
 
     public static function tooLarge(string $detail): self
     {
-        return new self('Masukan terlalu besar untuk layanan LLM.', self::TERLALU_BESAR, null, $detail);
+        return new self(new IntiGalatLlm('Masukan terlalu besar untuk layanan LLM.', self::TERLALU_BESAR, null, $detail));
     }
 
     public static function visionUnsupported(): self
     {
-        return new self('Membaca gambar tidak didukung penyedia aktif.', self::GAMBAR_TIDAK_DIDUKUNG, null, 'vision_kosong');
+        return new self(new IntiGalatLlm('Membaca gambar tidak didukung penyedia aktif.', self::GAMBAR_TIDAK_DIDUKUNG, null, 'vision_kosong'));
     }
 
     public static function visionFailed(?self $previous = null): self
     {
-        return new self('Gambar tidak dapat dibaca.', self::GAMBAR_GAGAL, $previous?->status, $previous?->category ?? 'kosong');
+        return new self(new IntiGalatLlm('Gambar tidak dapat dibaca.', self::GAMBAR_GAGAL, $previous?->status, $previous?->category ?? 'kosong'));
     }
 
     /** Balasan untuk pengguna Telegram (teks polos, selalu mengarahkan ke formulir manual). */
     public function friendlyMessage(): string
     {
-        return match ($this->category) {
-            self::KONFIGURASI => 'Agen AI belum siap digunakan (konfigurasi). Hubungi Admin SPPG; sementara itu silakan isi lewat formulir di Mini App.',
-            self::KUOTA => 'Kuota Agen AI sedang habis. Silakan isi lewat formulir di Mini App atau coba lagi nanti.',
-            self::TERLALU_BESAR => 'Permintaan terlalu besar untuk diproses Agen AI sekaligus. Kirim satu nota/data per pesan atau persingkat pesan, atau isi lewat formulir di Mini App.',
-            // 429 penyedia / pelindung token per menit: tidak diulang otomatis (hemat kuota TPM).
-            self::SIBUK => 'Sedang ramai, coba lagi sekitar 1 menit. Bila mendesak, isi lewat formulir di Mini App.',
-            self::GAMBAR_TIDAK_DIDUKUNG => 'Membaca foto belum didukung. Silakan ketik isinya atau isi lewat formulir di Mini App.',
-            self::VISION_TIDAK_TERSEDIA => 'Membaca foto sedang tidak tersedia. Silakan ketik isi nota/surat jalan, atau isi lewat formulir di Mini App.',
-            self::GAMBAR_GAGAL => 'Foto tidak dapat dibaca Agen AI. Silakan ketik isinya atau isi lewat formulir di Mini App.',
-            self::GAMBAR_BURAM => 'Foto buram atau tulisannya tidak terbaca. Foto ulang lebih dekat dengan cahaya cukup, ketik isinya, atau isi lewat formulir di Mini App.',
-            self::BUKAN_DOKUMEN => 'Foto ini tidak terlihat seperti nota atau surat jalan. Kirim foto nota/surat jalan, tambahkan keterangan apa yang ingin dicatat, atau isi lewat formulir di Mini App.',
-            self::TOOL_GAGAL => 'Agen AI belum dapat menyusun draf dari pesan ini. Coba tulis ulang lebih singkat (satu data per pesan) atau isi lewat formulir di Mini App.',
-            default => 'Agen AI sedang tidak tersedia. Silakan isi lewat formulir di Mini App.',
-        };
+        return PesanRamahLlm::dariKategori($this->category);
     }
 
     /** Label aman untuk kolom ai_interactions.error: kategori, status HTTP, dan kode detail saja. */

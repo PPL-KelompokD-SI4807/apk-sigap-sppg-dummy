@@ -323,7 +323,9 @@ class BotLayarRegistry
     /** Profil menu pengguna: peran, atau relawan.<unit|tanpa_unit>. */
     public static function profil(User $user): ?string
     {
-        if ($user->role === Role::Relawan) {
+        $role = $user->role;
+
+        if ($role === Role::Relawan) {
             return match ($user->unit) {
                 RelawanUnit::Dapur => 'relawan.dapur',
                 RelawanUnit::Distribusi => 'relawan.distribusi',
@@ -331,7 +333,7 @@ class BotLayarRegistry
             };
         }
 
-        return $user->role instanceof Role ? $user->role->value : null;
+        return $role instanceof Role ? $role->value : null;
     }
 
     /**
@@ -393,10 +395,10 @@ class BotLayarRegistry
         foreach (self::MENU[self::profil($user) ?? ''] ?? [] as [$id, $label, $modul, $hak]) {
             $layar = $this->layar[$id] ?? null;
             $tampil = match ($hak) {
-                self::HAK_PILIH => $layar !== null && self::layarBolehDibuka($user, $layar, $sppgId),
+                self::HAK_PILIH => self::bolehDibuka($user, $layar, $sppgId),
                 self::HAK_PUTUSKAN => self::bisaMemutuskan($user),
-                self::HAK_DASHBOARD => $layar !== null && ($adaSppg || $user->isAdmin() || $user->role === Role::Investor) && self::layarBolehDibuka($user, $layar, null),
-                default => $adaSppg && $layar !== null && self::layarBolehDibuka($user, $layar, $sppgId),
+                self::HAK_DASHBOARD => self::dashboardTampil($user, $adaSppg) && self::bolehDibuka($user, $layar, null),
+                default => $adaSppg && self::bolehDibuka($user, $layar, $sppgId),
             };
 
             if ($tampil) {
@@ -405,6 +407,16 @@ class BotLayarRegistry
         }
 
         return $hasil;
+    }
+
+    private static function dashboardTampil(User $user, bool $adaSppg): bool
+    {
+        return $adaSppg || $user->isAdmin() || $user->role === Role::Investor;
+    }
+
+    private static function bolehDibuka(User $user, ?LayarBaca $layar, ?int $sppgId): bool
+    {
+        return $layar !== null && self::layarBolehDibuka($user, $layar, $sppgId);
     }
 
     private function daftarkan(LayarBaca $l): void
@@ -445,14 +457,12 @@ class BotLayarRegistry
         [$id, , $modul, $hak] = $tombol;
 
         if (in_array($hak, [self::HAK_PILIH, self::HAK_PUTUSKAN, self::HAK_DASHBOARD], true)) {
-            if ($hak === self::HAK_DASHBOARD && isset($this->layar[$id]) && ($id !== self::DASHBOARD || $this->layar[$id]->hak() !== LayarBaca::HAK_SESI)) {
-                throw new LogicException("Entri menu dashboard bot tidak sesuai layar: {$profil}/{$id}");
-            }
+            $this->pastikanDashboard($profil, $tombol);
 
             return;
         }
 
-        if ($modul === null || ! Rbac::hasModule($modul) || ! in_array($hak, self::HAK, true) || $hak === LayarBaca::HAK_SESI) {
+        if (self::modulTidakSah($modul, $hak)) {
             throw new LogicException("Entri menu bot tidak sah: {$profil}/{$id}");
         }
 
@@ -461,5 +471,20 @@ class BotLayarRegistry
         if ($layar !== null && ($layar->modul() !== $modul || $layar->hak() !== $hak)) {
             throw new LogicException("Entri menu bot tidak sesuai layar: {$profil}/{$id}");
         }
+    }
+
+    /** @param array{string, string, ?string, string} $tombol */
+    private function pastikanDashboard(string $profil, array $tombol): void
+    {
+        [$id, , , $hak] = $tombol;
+
+        if ($hak === self::HAK_DASHBOARD && isset($this->layar[$id]) && ($id !== self::DASHBOARD || $this->layar[$id]->hak() !== LayarBaca::HAK_SESI)) {
+            throw new LogicException("Entri menu dashboard bot tidak sesuai layar: {$profil}/{$id}");
+        }
+    }
+
+    private static function modulTidakSah(?string $modul, string $hak): bool
+    {
+        return $modul === null || ! Rbac::hasModule($modul) || ! in_array($hak, self::HAK, true) || $hak === LayarBaca::HAK_SESI;
     }
 }

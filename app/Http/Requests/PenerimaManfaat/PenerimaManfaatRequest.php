@@ -6,6 +6,7 @@ use App\Enums\JenisKelamin;
 use App\Enums\JenisSatuanPendidikan;
 use App\Enums\JenjangPenerima;
 use App\Enums\KelompokSasaran;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
 use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\PenerimaManfaat;
 use App\Models\TitikLayanan;
@@ -19,14 +20,14 @@ use Illuminate\Validation\Validator;
  */
 abstract class PenerimaManfaatRequest extends FormRequest
 {
-    use HasAiDraftId;
+    use AturanStoreUpdate, HasAiDraftId;
 
     abstract protected function creating(): bool;
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $req = $this->creating() ? 'required' : 'sometimes';
+        $req = $this->reqWajib($this->creating());
         $user = $this->user();
 
         $titik = Rule::exists('titik_layanans', 'id')->whereNull('deleted_at');
@@ -38,13 +39,13 @@ abstract class PenerimaManfaatRequest extends FormRequest
         return [
             'titik_layanan_id' => [$req, 'integer', $titik],
             'nama' => [$req, 'string', 'max:100', 'not_regex:/\d{8,}/'],
-            'kelompok_sasaran' => [$req, Rule::enum(KelompokSasaran::class)],
-            'jenis_kelamin' => ['nullable', Rule::enum(JenisKelamin::class)],
-            'jenjang' => ['nullable', Rule::enum(JenjangPenerima::class)],
-            'jenis_satuan' => ['nullable', Rule::enum(JenisSatuanPendidikan::class)],
-            'kelas_keterangan' => ['nullable', 'string', 'max:100'],
-            'catatan_alergi' => ['nullable', 'string', 'max:1000'],
-            'is_active' => ['sometimes', 'boolean'],
+            'kelompok_sasaran' => $this->enumWajib($req, KelompokSasaran::class),
+            'jenis_kelamin' => $this->enumOpsional(JenisKelamin::class),
+            'jenjang' => $this->enumOpsional(JenjangPenerima::class),
+            'jenis_satuan' => $this->enumOpsional(JenisSatuanPendidikan::class),
+            'kelas_keterangan' => $this->teksOpsional(100),
+            'catatan_alergi' => $this->teksOpsional(1000),
+            'is_active' => $this->booleanOpsional(),
         ] + $this->aiDraftRules();
     }
 

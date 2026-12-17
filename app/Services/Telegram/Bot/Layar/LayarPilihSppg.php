@@ -76,6 +76,6 @@ final class LayarPilihSppg extends LayarModulDasar
             $isi[] = self::e(sprintf('Hanya %d SPPG pertama yang dapat dipilih dari bot (total %d).', $this->halamanMaks() * self::MAKS, $total));
         }
 
-        return $this->susun($user, $sppgId, $konteks, $isi, true, $adaLagi, $tombol, namaSppg: false);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi, OpsiSusunLayar::berhalaman($adaLagi, $tombol, false));
     }
 }

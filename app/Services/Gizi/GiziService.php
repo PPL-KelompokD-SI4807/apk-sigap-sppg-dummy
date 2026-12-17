@@ -101,12 +101,7 @@ class GiziService
         $standar = $this->standarUntuk($menu);
         $peringatan = $this->peringatan($menu, $standar);
 
-        $komposisi = $menu->bahanBakus->map(fn ($b) => [
-            'bahan_baku_id' => $b->id,
-            'nama' => $b->nama,
-            'satuan' => $b->satuan,
-            'gram_per_porsi' => (float) $b->pivot->gram_per_porsi,
-        ])->values()->all();
+        $komposisi = $this->komposisi($menu);
 
         return [
             'menu_id' => $menu->id,
@@ -121,6 +116,17 @@ class GiziService
             'sesuai_standar' => $standar === null ? null : $peringatan === [],
             'peringatan' => $peringatan,
         ];
+    }
+
+    /** @return list<array{bahan_baku_id: mixed, nama: mixed, satuan: mixed, gram_per_porsi: float}> */
+    private function komposisi(Menu $menu): array
+    {
+        return $menu->bahanBakus->map(fn ($b) => [
+            'bahan_baku_id' => $b->id,
+            'nama' => $b->nama,
+            'satuan' => $b->satuan,
+            'gram_per_porsi' => (float) $b->pivot->gram_per_porsi,
+        ])->values()->all();
     }
 
     private static function angka(float $nilai): string

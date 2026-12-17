@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
+use App\Support\PenghapusanDraf;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -57,9 +59,9 @@ abstract class ApiController extends Controller
      * @param  list<string>  $columns
      * @return Builder<TModel>
      */
-    protected function applySearch(Builder $query, Request $request, array $columns, string $param = 'q'): Builder
+    protected function applySearch(Builder $query, Request $request, array $columns): Builder
     {
-        $term = trim((string) $request->query($param, ''));
+        $term = trim((string) $request->query('q', ''));
 
         if ($term === '' || $columns === []) {
             return $query;
@@ -111,14 +113,14 @@ abstract class ApiController extends Controller
      * opsional) terpakai dalam SATU transaksi. Draf tidak sah = 422 `ai_draft_id` dan penghapusan batal.
      * Panggil setelah $this->authorize('delete', ...).
      */
-    protected function hapusDenganDraf(Request $request, string $module, int $targetId, callable $hapus, ?string $resource = null): void
+    protected function hapusDenganDraf(Request $request, PenghapusanDraf $draf, callable $hapus): void
     {
         $confirmer = app(AiDraftConfirmer::class);
         $confirmer->uuidDariQuery($request);
 
-        DB::transaction(function () use ($confirmer, $request, $module, $targetId, $hapus, $resource): void {
+        DB::transaction(function () use ($confirmer, $request, $draf, $hapus): void {
             $hapus();
-            $confirmer->confirmDelete($request, $module, $targetId, $resource);
+            $confirmer->confirmDelete($request, new KonfirmasiDraf(['user' => $request->user(), 'module' => $draf->modul, 'targetId' => $draf->targetId, 'resource' => $draf->resource]));
         });
     }
 }

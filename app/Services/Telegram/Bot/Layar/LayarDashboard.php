@@ -71,7 +71,7 @@ final class LayarDashboard extends LayarModulDasar
             // Diresolusi saat dipakai: SppgAktif bersifat scoped (per permintaan/job), jangan disimpan di properti.
             $data = app(DashboardService::class)->bangun($user, $sppgId, DashboardService::RENTANG_BAWAAN);
         } catch (HttpResponseException) {
-            return $this->susun($user, $sppgId, $konteks, ['Dashboard tidak dapat ditampilkan untuk akun Anda. Hubungi Admin.'], namaSppg: false);
+            return $this->susun($konteks->untuk($user, $sppgId), ['Dashboard tidak dapat ditampilkan untuk akun Anda. Hubungi Admin.'], OpsiSusunLayar::tanpaNamaSppg());
         }
 
         $satu = ($data['mode'] ?? null) === 'satu';
@@ -94,7 +94,7 @@ final class LayarDashboard extends LayarModulDasar
             $isi[] = '- <b>'.self::e($a['label']).'</b>: '.self::e($a['nilai']);
         }
 
-        return $this->susun($user, $sppgId, $konteks, $isi, barisTombol: $this->tombol($user, $sppgId, $konteks, $data), namaSppg: $satu);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi, OpsiSusunLayar::denganTombol($this->tombol($user, $sppgId, $konteks, $data), $satu));
     }
 
     /**

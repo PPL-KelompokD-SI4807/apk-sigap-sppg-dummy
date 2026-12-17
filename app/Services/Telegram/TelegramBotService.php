@@ -134,8 +134,8 @@ class TelegramBotService
         $url = rtrim((string) config('telegram.api_base_url'), '/').'/bot'.$this->token().'/sendDocument';
 
         try {
-            $response = $this->http()->timeout(max(30, (int) config('telegram.http_timeout', 10)))
-                ->attach('document', $isi, $namaBerkas)
+            $permintaan = $this->http()->timeout(max(30, (int) config('telegram.http_timeout', 10)));
+            $response = $permintaan->attach('document', $isi, $namaBerkas)
                 ->post($url, array_filter([
                     'chat_id' => $chatId,
                     'caption' => $caption === null ? null : mb_substr($caption, 0, 1024),
@@ -236,16 +236,7 @@ class TelegramBotService
      */
     public function downloadFile(string $fileId, int $maxBytes): string
     {
-        $file = $this->getFile($fileId);
-        $path = $file['file_path'] ?? null;
-
-        if (! is_string($path) || $path === '' || str_contains($path, '..')) {
-            throw new TelegramApiException('Berkas Telegram tidak tersedia.');
-        }
-
-        if (isset($file['file_size']) && (int) $file['file_size'] > $maxBytes) {
-            throw new TelegramApiException('Berkas terlalu besar.', 413);
-        }
+        $path = self::pathBerkasTervalidasi($this->getFile($fileId), $maxBytes);
 
         $url = rtrim((string) config('telegram.api_base_url'), '/').'/file/bot'.$this->token().'/'.ltrim($path, '/');
 
@@ -364,6 +355,22 @@ class TelegramBotService
         return $this->result($response, $method);
     }
 
+    /** @param array<string, mixed> $file */
+    private static function pathBerkasTervalidasi(array $file, int $maxBytes): string
+    {
+        $path = $file['file_path'] ?? null;
+
+        if (! is_string($path) || $path === '' || str_contains($path, '..')) {
+            throw new TelegramApiException('Berkas Telegram tidak tersedia.');
+        }
+
+        if (isset($file['file_size']) && (int) $file['file_size'] > $maxBytes) {
+            throw new TelegramApiException('Berkas terlalu besar.', 413);
+        }
+
+        return $path;
+    }
+
     private function result(Response $response, string $method): mixed
     {
         $json = $response->json();
@@ -372,30 +379,39 @@ class TelegramBotService
             return $json['result'] ?? true;
         }
 
+        throw $this->galatDariRespons($response, $method, $json);
+    }
+
+    private function galatDariRespons(Response $response, string $method, mixed $json): TelegramApiException
+    {
         $code = is_array($json) && isset($json['error_code']) ? (int) $json['error_code'] : $response->status();
         $description = is_array($json) && is_string($json['description'] ?? null) ? mb_substr($json['description'], 0, 200) : 'tanpa keterangan';
         $retryAfter = is_array($json) && isset($json['parameters']['retry_after']) ? (int) $json['parameters']['retry_after'] : null;
 
+        $jenis = self::jenisGalat($code, $description);
+
+        return new TelegramApiException("Bot API {$method} gagal ({$code}): ".$this->redact($description), $code, $retryAfter, $jenis);
+    }
+
+    private static function jenisGalat(int $code, string $description): ?string
+    {
         // Deskripsi galat Telegram bersifat tetap (bukan isi pesan pengguna); hanya dipakai untuk menentukan jenis.
-        $jenis = $code === 400 && stripos($description, 'message is not modified') !== false
+        return $code === 400 && stripos($description, 'message is not modified') !== false
             ? TelegramApiException::JENIS_TIDAK_BERUBAH
             : null;
-
-        throw new TelegramApiException("Bot API {$method} gagal ({$code}): ".$this->redact($description), $code, $retryAfter, $jenis);
     }
 
     private function http(): PendingRequest
     {
-        return Http::timeout((int) config('telegram.http_timeout', 10))
-            ->connectTimeout(5)
-            ->acceptJson()
-            ->retry(
-                (int) config('telegram.http_retries', 2) + 1,
-                (int) config('telegram.http_retry_sleep_ms', 300),
-                fn (Throwable $e) => $e instanceof ConnectionException
-                    || ($e instanceof RequestException && $e->response->serverError()),
-                throw: false,
-            );
+        $permintaan = Http::timeout((int) config('telegram.http_timeout', 10))->connectTimeout(5);
+
+        return $permintaan->acceptJson()->retry(
+            (int) config('telegram.http_retries', 2) + 1,
+            (int) config('telegram.http_retry_sleep_ms', 300),
+            fn (Throwable $e) => $e instanceof ConnectionException
+                || ($e instanceof RequestException && $e->response->serverError()),
+            throw: false,
+        );
     }
 
     private function token(): string

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\StatusKirim;
 use App\Enums\StatusPerjalanan;
+use App\Models\Concerns\BagianDariTitikLayanan;
 use App\Models\Concerns\BelongsToSppg;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class NotifikasiPerjalanan extends Model
 {
-    use BelongsToSppg, HasFactory;
+    use BagianDariTitikLayanan, BelongsToSppg, HasFactory;
 
     protected $table = 'notifikasi_perjalanans';
 
@@ -59,11 +60,6 @@ class NotifikasiPerjalanan extends Model
     public function jadwalDistribusi(): BelongsTo
     {
         return $this->belongsTo(JadwalDistribusi::class);
-    }
-
-    public function titikLayanan(): BelongsTo
-    {
-        return $this->belongsTo(TitikLayanan::class);
     }
 
     public function pemicu(): BelongsTo

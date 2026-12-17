@@ -12,6 +12,9 @@ use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Services\Ai\AiAgentService;
 use App\Services\Ai\AiInput;
+use App\Services\Ai\Llm\BatasLajuLlm;
+use App\Services\Ai\Llm\DetailGalatPenyedia;
+use App\Services\Ai\Llm\IntiGalatLlm;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmException;
 use App\Services\Ai\Llm\LlmResponse;
@@ -93,8 +96,9 @@ class HematTokenFotoTest extends MasterApiTestCase
 
     private static function tpm(?float $retryAfter = 7.5): LlmException
     {
-        return new LlmException('Layanan LLM menolak permintaan (HTTP 429).', LlmException::SIBUK, 429, null, 'rate_limit_exceeded', 'tokens',
-            batas: LlmException::BATAS_TPM, retryAfter: $retryAfter);
+        return new LlmException(new IntiGalatLlm('Layanan LLM menolak permintaan (HTTP 429).', LlmException::SIBUK, 429),
+            new DetailGalatPenyedia('rate_limit_exceeded', 'tokens'),
+            new BatasLajuLlm(LlmException::BATAS_TPM, $retryAfter));
     }
 
     private function interaksi(): AiInteraction
@@ -264,13 +268,13 @@ class HematTokenFotoTest extends MasterApiTestCase
             $this->assertTrue($e->tokenPerMenit());
         }
 
-        $this->assertSame(13, AiAgentService::jedaUlang(new LlmException(status: 429, retryAfter: 12.0)));
-        $this->assertSame(60, AiAgentService::jedaUlang(new LlmException(status: 429)), 'Bawaan 60 dtk tanpa Retry-After.');
-        $this->assertSame(2, AiAgentService::jedaUlang(new LlmException(status: 429, retryAfter: 0.4)));
-        $this->assertSame(91, AiAgentService::jedaUlang(new LlmException(status: 429, retryAfter: 90.0)));
-        $this->assertNull(AiAgentService::jedaUlang(new LlmException(status: 429, retryAfter: 90.5)), '> 90 dtk: tidak diulang.');
+        $this->assertSame(13, AiAgentService::jedaUlang(new LlmException(new IntiGalatLlm(status: 429), batasLaju: new BatasLajuLlm(retryAfter: 12.0))));
+        $this->assertSame(60, AiAgentService::jedaUlang(new LlmException(new IntiGalatLlm(status: 429))), 'Bawaan 60 dtk tanpa Retry-After.');
+        $this->assertSame(2, AiAgentService::jedaUlang(new LlmException(new IntiGalatLlm(status: 429), batasLaju: new BatasLajuLlm(retryAfter: 0.4))));
+        $this->assertSame(91, AiAgentService::jedaUlang(new LlmException(new IntiGalatLlm(status: 429), batasLaju: new BatasLajuLlm(retryAfter: 90.0))));
+        $this->assertNull(AiAgentService::jedaUlang(new LlmException(new IntiGalatLlm(status: 429), batasLaju: new BatasLajuLlm(retryAfter: 90.5))), '> 90 dtk: tidak diulang.');
         config(['ai.retry_429.retry_after_maks' => 120]);
-        $this->assertSame(101, AiAgentService::jedaUlang(new LlmException(status: 429, retryAfter: 100.0)), 'Batas konfigurabel.');
+        $this->assertSame(101, AiAgentService::jedaUlang(new LlmException(new IntiGalatLlm(status: 429), batasLaju: new BatasLajuLlm(retryAfter: 100.0))), 'Batas konfigurabel.');
         $this->assertStringContainsString('Permintaan terlalu besar', LlmException::tooLarge('x')->friendlyMessage());
         $this->assertStringContainsString('konfigurasi', LlmException::fromStatus(404)->friendlyMessage());
     }
@@ -497,7 +501,9 @@ class HematTokenFotoTest extends MasterApiTestCase
 
         // 429 jenis requests per menit: bukan token -> langsung "sedang ramai" (tanpa release).
         $this->llm->pushVision(LlmResponse::text(self::NOTA));
-        $this->llm->push(new LlmException('x', LlmException::SIBUK, 429, null, 'rate_limit_exceeded', 'requests', batas: LlmException::BATAS_RPM, retryAfter: 2.0));
+        $this->llm->push(new LlmException(new IntiGalatLlm('x', LlmException::SIBUK, 429),
+            new DetailGalatPenyedia('rate_limit_exceeded', 'requests'),
+            new BatasLajuLlm(LlmException::BATAS_RPM, 2.0)));
         $this->jalankan($this->kirimFoto($this->stafGudangA), 1)->assertNotReleased();
         $teks = $this->teksKe($this->stafGudangA);
         $this->assertCount(2, $teks);

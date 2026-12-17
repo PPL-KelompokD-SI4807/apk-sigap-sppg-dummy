@@ -26,13 +26,6 @@ class TitikLayananTest extends MasterApiTestCase
         ], $override);
     }
 
-    private function titik(int $sppgId, array $attrs = []): TitikLayanan
-    {
-        $this->forgetActor();
-
-        return TitikLayanan::factory()->create(['sppg_id' => $sppgId] + $attrs);
-    }
-
     public function test_kepala_membuat_titik_dan_sppg_id_dari_body_diabaikan(): void
     {
         $this->as($this->kepalaA)->postJson('/api/v1/titik-layanan', $this->payload(['sppg_id' => $this->sppgB, 'pic_telegram_chat_id' => 123456]))

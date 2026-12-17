@@ -95,6 +95,6 @@ final class LayarTanyaAi extends LayarBacaDasar
 
         $teks .= "\n\nPermintaan mengubah data hanya menjadi draf. Periksa dan simpan drafnya di Mini App.";
 
-        return new BotLayar($teks, ['inline_keyboard' => BotTombol::kaki($konteks, $this->id(), $this->induk(), $sppgId)], true, true);
+        return new BotLayar($teks, ['inline_keyboard' => BotTombol::kaki($konteks->untuk($user, $sppgId), $this->id(), $this->induk())], true)->terlindungi();
     }
 }

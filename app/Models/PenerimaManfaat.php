@@ -7,15 +7,15 @@ use App\Enums\JenisSatuanPendidikan;
 use App\Enums\JenjangPenerima;
 use App\Enums\KelompokSasaran;
 use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BagianDariTitikLayanan;
 use App\Models\Concerns\BelongsToSppg;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PenerimaManfaat extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory, Searchable, SoftDeletes;
+    use Auditable, BagianDariTitikLayanan, BelongsToSppg, HasFactory, Searchable, SoftDeletes;
 
     protected $table = 'penerima_manfaats';
 
@@ -45,10 +45,5 @@ class PenerimaManfaat extends Model
             'jenis_satuan' => JenisSatuanPendidikan::class,
             'is_active' => 'boolean',
         ];
-    }
-
-    public function titikLayanan(): BelongsTo
-    {
-        return $this->belongsTo(TitikLayanan::class);
     }
 }

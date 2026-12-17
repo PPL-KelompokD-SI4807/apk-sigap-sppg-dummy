@@ -70,48 +70,47 @@ final class LayarDaftar extends LayarModulDasar
 
     public function render(User $user, ?int $sppgId, KonteksLayar $konteks): BotLayar
     {
+        $konteks = $konteks->untuk($user, $sppgId);
         $berhalaman = count($this->seksi) === 1;
-        $halaman = $berhalaman ? $konteks->halaman : 0;
         $isi = [];
         $adaLagi = false;
         $barisPertama = null;
 
         foreach ($this->seksi as $seksi) {
-            $hasil = $this->layanan->daftar($user, $seksi->sumber, $seksi->argumenUntuk($user), $seksi->kolom, $halaman);
+            $hasil = $this->layanan->daftar($user, $seksi->sumber, $seksi->argumenUntuk($user), $seksi->kolom, $berhalaman ? $konteks->halaman : 0);
+            $bagian = $seksi->isiDariHasil($hasil, $berhalaman);
 
-            if ($hasil === null) {
+            if ($bagian === null) {
                 continue;
             }
 
-            $barisPertama ??= $hasil['baris'];
-
-            if (! $berhalaman) {
-                $isi[] = "\n<b>".self::e($seksi->judul).'</b>';
-            }
-
-            if ($hasil['baris'] === []) {
-                $isi[] = self::e($seksi->kosong ?? 'Tidak ada data.');
-            }
-
-            foreach ($hasil['baris'] as $baris) {
-                $isi[] = '- '.self::e(($seksi->format)($baris));
-            }
-
-            if ($hasil['ada_lagi'] && ! $berhalaman) {
-                $isi[] = '<i>Masih ada data lain. Lihat di Mini App.</i>';
-            }
-
-            $adaLagi = $adaLagi || $hasil['ada_lagi'];
+            [$barisSeksi, $adaLagiSeksi, $baris] = $bagian;
+            $barisPertama ??= $baris;
+            $isi = [...$isi, ...$barisSeksi];
+            $adaLagi = $adaLagi || $adaLagiSeksi;
         }
 
         if ($isi === []) {
             $isi[] = 'Tidak ada data yang dapat ditampilkan untuk peran Anda.';
         }
 
-        $tombol = $this->aksi === null || $sppgId === null || $barisPertama === null || $barisPertama === []
-            ? []
-            : ($this->aksi)($user, $sppgId, $konteks, $barisPertama);
+        $tombol = $this->tombolAksi($konteks, $barisPertama);
 
-        return $this->susun($user, $sppgId, $konteks, $isi, $berhalaman, $berhalaman && $adaLagi, $tombol);
+        return $this->susun($konteks, $isi, $berhalaman ? OpsiSusunLayar::berhalaman($adaLagi, $tombol) : OpsiSusunLayar::denganTombol($tombol));
+    }
+
+    /**
+     * Tombol aksi tulis dari baris seksi pertama yang ditampilkan (pembangun memeriksa haknya sendiri).
+     *
+     * @param  list<array<string, mixed>>|null  $barisPertama
+     * @return list<list<array<string, mixed>>>
+     */
+    private function tombolAksi(KonteksLayar $konteks, ?array $barisPertama): array
+    {
+        if ($this->aksi === null || $konteks->user === null || $konteks->sppgId === null || $barisPertama === null || $barisPertama === []) {
+            return [];
+        }
+
+        return ($this->aksi)($konteks->user, $konteks->sppgId, $konteks, $barisPertama);
     }
 }

@@ -6,6 +6,8 @@ use App\Http\Requests\MenuGizi\StoreStandarGiziRequest;
 use App\Http\Resources\MenuGizi\StandarGiziResource;
 use App\Models\StandarGizi;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -59,7 +61,7 @@ class StandarGiziController extends ApiController
                 $standar->fill($data)->save();
             }
 
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, resource: self::RESOURCE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'resource' => self::RESOURCE]));
 
             return $standar;
         });
@@ -94,7 +96,7 @@ class StandarGiziController extends ApiController
 
         DB::transaction(function () use ($request, $standarGizi, $data): void {
             $standarGizi->fill($data)->save();
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $standarGizi->getKey(), resource: self::RESOURCE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $standarGizi->getKey(), 'resource' => self::RESOURCE]));
         });
 
         return new StandarGiziResource($standarGizi);
@@ -103,7 +105,7 @@ class StandarGiziController extends ApiController
     public function destroy(Request $request, StandarGizi $standarGizi): Response
     {
         $this->authorize('delete', $standarGizi);
-        $this->hapusDenganDraf($request, self::MODULE, (int) $standarGizi->getKey(), fn () => $standarGizi->delete(), self::RESOURCE);
+        $this->hapusDenganDraf($request, new PenghapusanDraf(self::MODULE, (int) $standarGizi->getKey(), self::RESOURCE), fn () => $standarGizi->delete());
 
         return response()->noContent();
     }

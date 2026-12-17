@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai\Referensi;
 
+use App\Enums\Role;
 use App\Models\User;
 use App\Support\Rbac;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,11 +39,14 @@ class ResolverReferensi
 
     public function bolehMembaca(User $user, JenisReferensi $jenis): bool
     {
+        $modul = $jenis->modul;
+        $model = $jenis->model;
+
         return $user->canAuthenticate()
             && $this->sppgId($user) !== null
-            && Rbac::can($user, $jenis->modul, 'R')
-            && ! Rbac::isSelfOnly($user, $jenis->modul, 'R')
-            && Gate::forUser($user)->allows('viewAny', $jenis->model);
+            && Rbac::can($user, $modul, 'R')
+            && ! Rbac::isSelfOnly($user, $modul, 'R')
+            && Gate::forUser($user)->allows('viewAny', $model);
     }
 
     /**
@@ -51,26 +55,36 @@ class ResolverReferensi
      * = slot pilihan, tidak ada = tidak ditemukan. ID hanya dipakai bila nama tidak disebut, dan tetap diverifikasi
      * milik SPPG pengguna (denganId).
      */
-    public function resolusi(User $user, JenisReferensi $jenis, mixed $nama, mixed $id, ?string $teksPengguna = null): HasilResolusi
+    /** @param  array{nama?: mixed, id?: mixed, teksPengguna?: ?string}  $rujukan */
+    public function resolusi(User $user, JenisReferensi $jenis, array $rujukan): HasilResolusi
     {
+        $rujukan += ['nama' => null, 'id' => null, 'teksPengguna' => null];
+        ['nama' => $nama, 'id' => $id, 'teksPengguna' => $teksPengguna] = $rujukan;
+
         if (is_string($nama) && self::normalisasi($nama) !== '') {
-            return $this->denganNama($user, $jenis, $nama, $teksPengguna);
+            return $this->denganNama($user, $jenis, ['nama' => $nama, 'teksPengguna' => $teksPengguna]);
         }
 
         $id = self::idBulat($id);
 
         if ($id !== null && $id > 0) {
-            // Pengguna tidak pernah diminta menyebut ID: ID tanpa nama yang tidak ada di teks pengguna = karangan LLM.
-            if ($teksPengguna !== null && trim($teksPengguna) !== '' && preg_match('/(?<!\d)'.$id.'(?!\d)/', $teksPengguna) !== 1) {
-                return new HasilResolusi(HasilResolusi::TIDAK_VALID);
-            }
-
-            return $this->denganId($user, $jenis, $id);
+            return $this->resolusiId($user, $jenis, $id, $teksPengguna);
         }
 
         // Tanpa nama dan ID kosong/null/<= 0 (placeholder model) = rujukan tidak valid: ditanyakan ("sebutkan nama
         // bahannya"), BUKAN "tidak ditemukan" (yang menawari membuat data master baru).
-        return new HasilResolusi(HasilResolusi::TIDAK_VALID);
+        return new HasilResolusi(['status' => HasilResolusi::TIDAK_VALID]);
+    }
+
+    /** ID tanpa nama yang tidak tertulis di teks pengguna dianggap karangan LLM (tidak valid). */
+    private function resolusiId(User $user, JenisReferensi $jenis, int $id, ?string $teksPengguna): HasilResolusi
+    {
+        $tertulis = $teksPengguna === null || trim($teksPengguna) === ''
+            || preg_match('/(?<!\d)'.$id.'(?!\d)/', $teksPengguna) === 1;
+
+        return $tertulis
+            ? $this->denganId($user, $jenis, $id)
+            : new HasilResolusi(['status' => HasilResolusi::TIDAK_VALID]);
     }
 
     /**
@@ -93,14 +107,16 @@ class ResolverReferensi
     public function denganId(User $user, JenisReferensi $jenis, int $id): HasilResolusi
     {
         if (! $this->bolehMembaca($user, $jenis)) {
-            return new HasilResolusi(HasilResolusi::DITOLAK, dicari: '#'.$id);
+            return new HasilResolusi(['status' => HasilResolusi::DITOLAK, 'dicari' => '#'.$id]);
         }
 
-        $baris = $this->dasar($user, $jenis)->whereKey($id)->limit(1)->get();
+        $query = $this->dasar($user, $jenis);
+        $query->whereKey($id);
+        $baris = $query->limit(1)->get();
 
         return $baris->isEmpty()
-            ? new HasilResolusi(HasilResolusi::TIDAK_ADA, dicari: '#'.$id)
-            : new HasilResolusi(HasilResolusi::TEPAT, $this->kandidat($jenis, $baris->first()), dicari: '#'.$id);
+            ? new HasilResolusi(['status' => HasilResolusi::TIDAK_ADA, 'dicari' => '#'.$id])
+            : new HasilResolusi(['status' => HasilResolusi::TEPAT, 'item' => $this->kandidat($jenis, $baris->first()), 'dicari' => '#'.$id]);
     }
 
     /**
@@ -117,7 +133,10 @@ class ResolverReferensi
             return [];
         }
 
-        $baris = $this->dasar($user, $jenis)->whereKey($ids)->limit(100)->get()->keyBy(fn (Model $m) => (int) $m->getKey());
+        $query = $this->dasar($user, $jenis);
+        $query->whereKey($ids);
+        $baris = $query->limit(100)->get();
+        $baris = $baris->keyBy(fn (Model $m) => (int) $m->getKey());
         $hasil = [];
 
         foreach ($ids as $id) {
@@ -130,34 +149,41 @@ class ResolverReferensi
     }
 
     /**
-     * @param  ?string  $teksPengguna  teks pesan pengguna (penjagaan nama yang dilengkapi LLM); null = tanpa penjagaan
+     * Resolusi satu nama ke data master SPPG pengguna.
+     *
+     * @param  array{nama: string, teksPengguna?: ?string}  $cari  nama yang disebut dan teks pesan
+     *                                                             pengguna (penjagaan nama yang
+     *                                                             dilengkapi LLM; null = tanpa penjagaan)
      */
-    public function denganNama(User $user, JenisReferensi $jenis, string $nama, ?string $teksPengguna = null): HasilResolusi
+    public function denganNama(User $user, JenisReferensi $jenis, array $cari): HasilResolusi
     {
+        $cari += ['teksPengguna' => null];
+        ['nama' => $nama, 'teksPengguna' => $teksPengguna] = $cari;
         $dicari = self::normalisasi($nama);
 
         if ($dicari === '') {
-            return new HasilResolusi(HasilResolusi::TIDAK_VALID);
+            return new HasilResolusi(['status' => HasilResolusi::TIDAK_VALID]);
         }
 
         if (! $this->bolehMembaca($user, $jenis)) {
-            return new HasilResolusi(HasilResolusi::DITOLAK, dicari: $dicari);
+            return new HasilResolusi(['status' => HasilResolusi::DITOLAK, 'dicari' => $dicari]);
         }
 
+        return $this->cariTingkat($user, $jenis, ['dicari' => $dicari, 'teksPengguna' => $teksPengguna]);
+    }
+
+    /**
+     * Tingkat cocok sama persis, awalan, lalu mengandung: tingkat pertama yang menghasilkan
+     * data menentukan hasil (tepat, ambigu, atau tidak ada di semua tingkat).
+     *
+     * @param  array{dicari: string, teksPengguna: ?string}  $cari
+     */
+    private function cariTingkat(User $user, JenisReferensi $jenis, array $cari): HasilResolusi
+    {
+        ['dicari' => $dicari, 'teksPengguna' => $teksPengguna] = $cari;
         $kecil = mb_strtolower($dicari);
-        $kolom = $this->kolom($jenis);
-        $escape = self::escapeLike($kecil);
-
-        $tingkat = [
-            fn (Builder $q) => $q->whereRaw("LOWER({$kolom}) = ?", [$kecil]),
-            fn (Builder $q) => $q->whereRaw("LOWER({$kolom}) LIKE ? ESCAPE '!'", [$escape.'%']),
-            fn (Builder $q) => $q->whereRaw("LOWER({$kolom}) LIKE ? ESCAPE '!'", ['%'.$escape.'%']),
-        ];
-
-        $ambil = fn (callable $filter) => $filter($this->dasar($user, $jenis))
-            ->orderBy($jenis->kolomNama)->orderBy((new $jenis->model)->getKeyName())
-            ->limit(self::MAKS_PILIHAN + 1)
-            ->get();
+        $tingkat = $this->daftarTingkat($jenis, $kecil);
+        $ambil = $this->pengambilTingkat($user, $jenis);
 
         foreach ($tingkat as $n => $filter) {
             $baris = $ambil($filter);
@@ -166,27 +192,71 @@ class ResolverReferensi
             // jangan menebak -> pilihan dari tingkat awalan.
             if ($n === 0 && $baris->count() === 1 && ! self::tertulisDi($kecil, $teksPengguna)) {
                 $awalan = $ambil($tingkat[1]);
-
-                if ($awalan->count() > 1) {
-                    $baris = $awalan;
-                }
+                $baris = $awalan->count() > 1 ? $awalan : $baris;
             }
 
-            if ($baris->count() === 1) {
-                return new HasilResolusi(HasilResolusi::TEPAT, $this->kandidat($jenis, $baris->first()), dicari: $dicari);
-            }
+            $hasil = $this->hasilTingkat($jenis, $baris, $dicari);
 
-            if ($baris->count() > 1) {
-                return new HasilResolusi(
-                    HasilResolusi::AMBIGU,
-                    kandidat: $baris->take(self::MAKS_PILIHAN)->map(fn (Model $m) => $this->kandidat($jenis, $m))->values()->all(),
-                    lebihBanyak: $baris->count() > self::MAKS_PILIHAN,
-                    dicari: $dicari,
-                );
+            if ($hasil !== null) {
+                return $hasil;
             }
         }
 
-        return new HasilResolusi(HasilResolusi::TIDAK_ADA, dicari: $dicari);
+        return new HasilResolusi(['status' => HasilResolusi::TIDAK_ADA, 'dicari' => $dicari]);
+    }
+
+    /** @return list<callable(Builder<Model>): Builder<Model>> filter query per tingkat cocok */
+    private function daftarTingkat(JenisReferensi $jenis, string $kecil): array
+    {
+        $kolom = $jenis->namaTerkutip();
+        $escape = self::escapeLike($kecil);
+
+        return [
+            fn (Builder $q) => $q->whereRaw("LOWER({$kolom}) = ?", [$kecil]),
+            fn (Builder $q) => $q->whereRaw("LOWER({$kolom}) LIKE ? ESCAPE '!'", [$escape.'%']),
+            fn (Builder $q) => $q->whereRaw("LOWER({$kolom}) LIKE ? ESCAPE '!'", ['%'.$escape.'%']),
+        ];
+    }
+
+    /** Pengambil baris satu tingkat: query dasar ber-scope, urut nama lalu kunci, maks pilihan + 1. */
+    private function pengambilTingkat(User $user, JenisReferensi $jenis): callable
+    {
+        $kolomNama = $jenis->kolomNama;
+        $modelClass = $jenis->model;
+        $kunci = (new $modelClass)->getKeyName();
+
+        return function (callable $filter) use ($user, $jenis, $kolomNama, $kunci) {
+            $query = $filter($this->dasar($user, $jenis));
+            $query->orderBy($kolomNama);
+            $query->orderBy($kunci);
+
+            return $query->limit(self::MAKS_PILIHAN + 1)->get();
+        };
+    }
+
+    /** Hasil satu tingkat cocok: tepat (1 baris), ambigu (>1), atau null untuk lanjut tingkat berikut. */
+    private function hasilTingkat(JenisReferensi $jenis, mixed $baris, string $dicari): ?HasilResolusi
+    {
+        if ($baris->count() === 1) {
+            return new HasilResolusi(['status' => HasilResolusi::TEPAT, 'item' => $this->kandidat($jenis, $baris->first()), 'dicari' => $dicari]);
+        }
+
+        if ($baris->count() > 1) {
+            $kandidat = [];
+
+            foreach ($baris->take(self::MAKS_PILIHAN) as $model) {
+                $kandidat[] = $this->kandidat($jenis, $model);
+            }
+
+            return new HasilResolusi([
+                'status' => HasilResolusi::AMBIGU,
+                'kandidat' => $kandidat,
+                'lebihBanyak' => $baris->count() > self::MAKS_PILIHAN,
+                'dicari' => $dicari,
+            ]);
+        }
+
+        return null;
     }
 
     /** True bila nama (huruf kecil, ternormalisasi) tertulis di teks pengguna, atau teks tidak diketahui (tanpa penjagaan). */
@@ -196,24 +266,19 @@ class ResolverReferensi
             return true;
         }
 
-        return str_contains(mb_strtolower(self::normalisasiPanjang($teksPengguna)), $kecil);
+        return str_contains(mb_strtolower(self::normalisasi($teksPengguna, false)), $kecil);
     }
 
-    /** Normalisasi seperti normalisasi() tanpa batas panjang (untuk teks pesan pengguna). */
-    private static function normalisasiPanjang(string $teks): string
-    {
-        $teks = (string) preg_replace('/\p{Cf}+/u', '', $teks);
-
-        return trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $teks));
-    }
-
-    /** Karakter format (bidi, zero-width) dibuang, kontrol/spasi beruntun menjadi satu spasi, dipotong MAKS_PANJANG. */
-    public static function normalisasi(string $nama): string
+    /**
+     * Karakter format (bidi, zero-width) dibuang, kontrol/spasi beruntun menjadi satu spasi,
+     * dipotong MAKS_PANJANG (tanpa potong untuk teks pesan pengguna pada penjagaan nama).
+     */
+    public static function normalisasi(string $nama, bool $batasi = true): string
     {
         $nama = (string) preg_replace('/\p{Cf}+/u', '', $nama);
         $nama = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $nama));
 
-        return mb_substr($nama, 0, self::MAKS_PANJANG);
+        return $batasi ? mb_substr($nama, 0, self::MAKS_PANJANG) : $nama;
     }
 
     /** Escape pola LIKE dengan karakter escape '!' (dipakai bersama ESCAPE '!'): ! % _ menjadi harfiah. */
@@ -225,29 +290,27 @@ class ResolverReferensi
     /** @return Builder<Model> */
     private function dasar(User $user, JenisReferensi $jenis): Builder
     {
+        $modelClass = $jenis->model;
         /** @var Model $model */
-        $model = new $jenis->model;
-        $kolom = array_values(array_filter([$model->getKeyName(), $jenis->kolomNama, $jenis->kolomSatuan]));
+        $model = new $modelClass;
+        $kolom = [$model->getKeyName(), ...$jenis->kolomDasar()];
 
         // SppgScope (bila ActingUser) + batasan eksplisit SPPG aktif pengguna; SoftDeletes mengecualikan data terhapus.
-        return $jenis->model::query()
-            ->where($model->qualifyColumn($jenis->kolomSppg), $this->sppgId($user) ?? 0)
-            ->select(array_map(fn (string $k) => $model->qualifyColumn($k), $kolom));
-    }
+        $query = $modelClass::query();
+        $query->where($model->qualifyColumn($jenis->kolomSppg), $this->sppgId($user) ?? 0);
+        $query->select(array_map(fn (string $k) => $model->qualifyColumn($k), $kolom));
 
-    private function kolom(JenisReferensi $jenis): string
-    {
-        /** @var Model $model */
-        $model = new $jenis->model;
-
-        return $model->getConnection()->getQueryGrammar()->wrap($model->qualifyColumn($jenis->kolomNama));
+        return $query;
     }
 
     private function kandidat(JenisReferensi $jenis, Model $m): KandidatReferensi
     {
-        $satuan = $jenis->kolomSatuan === null ? null : $m->getAttribute($jenis->kolomSatuan);
+        $kolomNama = $jenis->kolomNama;
+        $kolomSatuan = $jenis->kolomSatuan;
+        $atribut = $m->only(array_filter([$kolomNama, $kolomSatuan]));
+        $satuan = $kolomSatuan === null ? null : ($atribut[$kolomSatuan] ?? null);
 
-        return new KandidatReferensi((int) $m->getKey(), (string) $m->getAttribute($jenis->kolomNama), is_string($satuan) ? $satuan : null);
+        return new KandidatReferensi((int) $m->getKey(), (string) ($atribut[$kolomNama] ?? ''), is_string($satuan) ? $satuan : null);
     }
 
     /**
@@ -257,6 +320,8 @@ class ResolverReferensi
      */
     private function sppgId(User $user): ?int
     {
-        return $user->isAdmin() || $user->isInvestor() || $user->sppg_id === null ? null : (int) $user->sppg_id;
+        $role = $user->role;
+
+        return $role === Role::Admin || $role === Role::Investor || $user->sppg_id === null ? null : (int) $user->sppg_id;
     }
 }

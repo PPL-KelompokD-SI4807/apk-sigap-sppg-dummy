@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Sppg;
 
 use App\Enums\StatusOperasional;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
 use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\Sppg;
 use App\Rules\NomorTelepon;
@@ -12,25 +13,25 @@ use Illuminate\Validation\Rule;
 /** Aturan validasi SPPG. `kode` hanya diterima dari Admin (Kepala SPPG: RU tanpa mengubah kode). */
 abstract class SppgRequest extends FormRequest
 {
-    use HasAiDraftId;
+    use AturanStoreUpdate, HasAiDraftId;
 
     abstract protected function creating(): bool;
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $req = $this->creating() ? 'required' : 'sometimes';
+        $req = $this->reqWajib($this->creating());
         $sppg = $this->route('sppg');
 
         $rules = [
-            'nama' => [$req, 'string', 'max:255'],
-            'alamat' => [$req, 'string', 'max:255'],
-            'mitra_yayasan' => ['nullable', 'string', 'max:255'],
+            'nama' => $this->teksWajib($req),
+            'alamat' => $this->teksWajib($req),
+            'mitra_yayasan' => $this->teksOpsional(),
             // R07-1: identitas format BGN (Lampiran 30); semua opsional.
             'id_sppg_bgn' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9._\/-]+$/'],
-            'kecamatan' => ['nullable', 'string', 'max:100'],
-            'kab_kota' => ['nullable', 'string', 'max:100'],
-            'provinsi' => ['nullable', 'string', 'max:100'],
+            'kecamatan' => $this->teksOpsional(100),
+            'kab_kota' => $this->teksOpsional(100),
+            'provinsi' => $this->teksOpsional(100),
             'no_va' => ['nullable', 'string', 'max:50', 'regex:/^[0-9][0-9 .-]*$/'],
             'nama_ketua_yayasan' => ['nullable', 'string', 'max:150', 'not_regex:/\d{8,}/'],
             // Pengaturan anggaran per SPPG; null = kode memakai nilai bawaan (8000/10000/6000000/6).

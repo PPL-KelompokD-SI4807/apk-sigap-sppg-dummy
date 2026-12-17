@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Mutu;
 
 use App\Enums\HasilMutu;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Lampiran\AturanLampiranIds;
 use App\Models\PemeriksaanMutu;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,6 +20,8 @@ use Illuminate\Validation\Rule;
  */
 class StorePemeriksaanMutuRequest extends FormRequest
 {
+    use AturanStoreUpdate, HasAiDraftId;
+
     protected function pemeriksaan(): ?PemeriksaanMutu
     {
         $p = $this->route('pemeriksaan_mutu');
@@ -30,14 +34,14 @@ class StorePemeriksaanMutuRequest extends FormRequest
     {
         $p = $this->pemeriksaan();
 
-        return $p !== null ? $this->user()->can('update', $p) : $this->user()->can('create', PemeriksaanMutu::class);
+        return $this->otorisasiStoreUpdate($p, PemeriksaanMutu::class);
     }
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
         $p = $this->pemeriksaan();
-        $wajib = $p === null ? 'required' : 'sometimes';
+        $wajib = $this->reqWajib($p === null);
         $sppgId = $p?->sppg_id ?? $this->user()->sppg_id;
 
         return ($p === null ? ['jadwal_produksi_id' => ['required', 'integer', Rule::exists('jadwal_produksis', 'id')->where('sppg_id', $sppgId)->whereNull('deleted_at')]] : []) + [
@@ -54,7 +58,7 @@ class StorePemeriksaanMutuRequest extends FormRequest
             'hasil' => [$wajib, Rule::enum(HasilMutu::class)],
             'tindakan_korektif' => ['nullable', 'string', 'max:2000'],
             'catatan_koreksi' => ['nullable', 'string', 'max:2000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
-        ] + ($p === null ? [] : ['versi' => ['sometimes', 'integer', 'min:1']]) + AturanLampiranIds::untuk('mutu');
+            ...$this->aiDraftRules(),
+        ] + $this->aturanVersi($p === null) + AturanLampiranIds::untuk('mutu');
     }
 }

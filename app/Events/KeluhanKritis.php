@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  */
 class KeluhanKritis implements ShouldDispatchAfterCommit
 {
-    use Dispatchable;
+    use Dispatchable, IsiMuatanEvent;
 
     public readonly int $id;
 
@@ -37,15 +37,7 @@ class KeluhanKritis implements ShouldDispatchAfterCommit
      */
     public function __construct(array $data)
     {
-        $this->id = $data['id'];
-        $this->sppgId = $data['sppgId'];
-        $this->kategori = $data['kategori'];
-        $this->prioritas = $data['prioritas'];
-        $this->titikLayananId = $data['titikLayananId'];
-        $this->titikLayananNama = $data['titikLayananNama'];
-        $this->jadwalProduksiId = $data['jadwalProduksiId'];
-        $this->deskripsi = $data['deskripsi'];
-        $this->dieskalasiPada = $data['dieskalasiPada'];
+        $this->isiMuatan($data);
     }
 
     public static function dari(FeedbackKeluhan $k): self

@@ -74,11 +74,11 @@ final class BotNavCodec
      */
     public static function urai(mixed $data, int $telegramId, ?int $sekarang = null): ?BotNavTujuan
     {
-        if (! is_string($data) || strlen($data) > self::MAKS_BYTE || preg_match(self::POLA, $data, $m) !== 1) {
+        if (! is_string($data) || strlen($data) > self::MAKS_BYTE || preg_match(self::POLA, $data, $cocokan) !== 1) {
             return null;
         }
 
-        [, $layar, $sppg36, $exp36, $mac] = $m;
+        [, $layar, $sppg36, $exp36, $mac] = $cocokan;
 
         if (! hash_equals(self::mac($layar, $sppg36, $exp36, $telegramId), $mac)) {
             return null;
@@ -119,33 +119,33 @@ final class BotNavCodec
             return '0';
         }
 
-        $s = '';
+        $teksBasis36 = '';
 
         while ($n > 0) {
-            $s = '0123456789abcdefghijklmnopqrstuvwxyz'[$n % 36].$s;
+            $teksBasis36 = '0123456789abcdefghijklmnopqrstuvwxyz'[$n % 36].$teksBasis36;
             $n = intdiv($n, 36);
         }
 
-        return $s;
+        return $teksBasis36;
     }
 
     /** Maks. 10 digit basis 36 (< 2^52) sehingga tidak pernah meluap. Null bila karakter tidak sah. */
-    private static function dariBasis36(string $s): ?int
+    private static function dariBasis36(string $teksBasis36): ?int
     {
-        if ($s === '' || strlen($s) > 10) {
+        if ($teksBasis36 === '' || strlen($teksBasis36) > 10) {
             return null;
         }
 
         $n = 0;
 
-        foreach (str_split($s) as $c) {
-            $d = strpos('0123456789abcdefghijklmnopqrstuvwxyz', $c);
+        foreach (str_split($teksBasis36) as $karakter) {
+            $digit = strpos('0123456789abcdefghijklmnopqrstuvwxyz', $karakter);
 
-            if ($d === false) {
+            if ($digit === false) {
                 return null;
             }
 
-            $n = $n * 36 + $d;
+            $n = $n * 36 + $digit;
         }
 
         return $n;

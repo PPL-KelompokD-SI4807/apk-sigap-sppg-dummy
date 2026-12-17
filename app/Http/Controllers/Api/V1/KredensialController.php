@@ -36,13 +36,11 @@ class KredensialController extends ApiController
             $request->user(),
             (string) $request->validated('identitas'),
             (string) $request->validated('password'),
-            SesiService::hashPerangkat((string) $request->validated('device_id')),
-            $request->validated('label_perangkat'),
-            $this->praLogin($request),
+            ...$this->konteksPerangkat($request),
         );
 
         return $hasil['langkah'] === 'selesai'
-            ? $this->loginPenuh($hasil['token'], $hasil['user'], $request, expiresAt: $hasil['expires_at'])
+            ? $this->loginPenuh($hasil, $request)
             : $this->tantangan($hasil['tantangan']);
     }
 
@@ -52,9 +50,7 @@ class KredensialController extends ApiController
         $tantangan = $this->kredensial->mulaiAktivasi(
             $request->user(),
             $request->safe()->only(['username', 'phone', 'password']),
-            SesiService::hashPerangkat((string) $request->validated('device_id')),
-            $request->validated('label_perangkat'),
-            $this->praLogin($request),
+            ...$this->konteksPerangkat($request),
         );
 
         return $this->tantangan($tantangan);
@@ -87,9 +83,7 @@ class KredensialController extends ApiController
         $tantangan = $this->kredensial->mulaiResetDisetujui(
             $request->user(),
             (string) $request->validated('password'),
-            SesiService::hashPerangkat((string) $request->validated('device_id')),
-            $request->validated('label_perangkat'),
-            $this->praLogin($request),
+            ...$this->konteksPerangkat($request),
         );
 
         return $this->tantangan($tantangan);
@@ -106,7 +100,7 @@ class KredensialController extends ApiController
             $this->praLogin($request),
         );
 
-        return $this->loginPenuh($hasil['token'], $hasil['user'], $request, $hasil['tujuan'], $hasil['expires_at']);
+        return $this->loginPenuh($hasil, $request);
     }
 
     /** POST /api/v1/auth/token/kirim-ulang */
@@ -130,17 +124,32 @@ class KredensialController extends ApiController
         return $token;
     }
 
-    private function loginPenuh(string $token, User $user, Request $request, ?string $tujuan = null, ?Carbon $expiresAt = null): JsonResponse
+    /**
+     * Konteks perangkat + token pra-login yang selalu berjalan bersama ke service kredensial.
+     *
+     * @return array{string, mixed, PersonalAccessToken}
+     */
+    private function konteksPerangkat(Request $request): array
+    {
+        return [
+            SesiService::hashPerangkat((string) $request->validated('device_id')),
+            $request->validated('label_perangkat'),
+            $this->praLogin($request),
+        ];
+    }
+
+    /** @param array{token: string, user: User, tujuan?: ?string, expires_at?: ?Carbon} $hasil hasil service kredensial */
+    private function loginPenuh(array $hasil, Request $request): JsonResponse
     {
         // expires_at = masa sesi bergeser awal (90 hari; Admin 30). Diperpanjang saat dipakai, batas absolut 180 hari.
         return response()->json([
             'langkah' => 'selesai',
-            'tujuan' => $tujuan ?? 'masuk',
-            'token' => $token,
+            'tujuan' => $hasil['tujuan'] ?? 'masuk',
+            'token' => $hasil['token'],
             'token_type' => 'Bearer',
             'token_jenis' => 'penuh',
-            'expires_at' => $expiresAt?->toIso8601String(),
-            'user' => (new AuthUserResource($user))->resolve($request),
+            'expires_at' => ($hasil['expires_at'] ?? null)?->toIso8601String(),
+            'user' => (new AuthUserResource($hasil['user']))->resolve($request),
         ]);
     }
 

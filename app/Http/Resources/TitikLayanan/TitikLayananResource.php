@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\TitikLayanan;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\TitikLayanan;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -13,6 +14,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class TitikLayananResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -20,8 +23,7 @@ class TitikLayananResource extends JsonResource
         $titik = $this->resource;
 
         return [
-            'id' => $titik->id,
-            'sppg_id' => $titik->sppg_id,
+            ...$this->identitasSppg($titik),
             'nama' => $titik->nama,
             'jenis' => $titik->jenis->value,
             'alamat' => $titik->alamat,
@@ -31,8 +33,7 @@ class TitikLayananResource extends JsonResource
             'pic_telepon' => $titik->pic_telepon,
             'pic_terhubung' => $titik->picTerhubung(),
             'is_active' => $titik->is_active,
-            'created_at' => $titik->created_at?->toIso8601String(),
-            'updated_at' => $titik->updated_at?->toIso8601String(),
+            ...$this->capWaktu($titik),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Pembelian;
 
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Lampiran\AturanLampiranIds;
 use Illuminate\Validation\Rule;
 
@@ -11,6 +12,8 @@ use Illuminate\Validation\Rule;
  */
 trait AturanPembelianBahan
 {
+    use HasAiDraftId;
+
     public const JUMLAH_MAKS = 999_999_999;
 
     public const HARGA_MAKS = 99_999_999_999;
@@ -42,7 +45,7 @@ trait AturanPembelianBahan
             'jumlah' => [$req, 'numeric', 'gt:0', 'max:'.self::JUMLAH_MAKS, 'decimal:0,3'],
             'harga_satuan' => [$req, 'numeric', 'gt:0', 'max:'.self::HARGA_MAKS, 'decimal:0,2'],
             'catatan' => ['sometimes', 'nullable', 'string', 'max:500'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ] + $lampiran;
     }
 

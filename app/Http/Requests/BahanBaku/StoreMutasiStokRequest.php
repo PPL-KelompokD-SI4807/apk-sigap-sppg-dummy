@@ -3,6 +3,7 @@
 namespace App\Http\Requests\BahanBaku;
 
 use App\Enums\JenisMutasi;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\BahanBaku;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Rule;
 /** Aturan mutasi stok (masuk/keluar/penyesuaian); saldo dijaga StockService. */
 class StoreMutasiStokRequest extends FormRequest
 {
+    use HasAiDraftId;
+
     public function authorize(): bool
     {
         $bahan = $this->route('bahan_baku');
@@ -40,7 +43,7 @@ class StoreMutasiStokRequest extends FormRequest
                     || ($jenis === JenisMutasi::Keluar->value && ! $this->filled('jadwal_produksi_id'))),
                 'nullable', 'string', 'max:500',
             ],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 

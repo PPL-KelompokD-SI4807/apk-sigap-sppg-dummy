@@ -75,4 +75,20 @@ final class JenisReferensi
     {
         return self::semua()['bahan_baku'];
     }
+
+    /** Kolom yang dimuat query resolusi selain kunci model: nama dan satuan bila ada. */
+    public function kolomDasar(): array
+    {
+        return array_values(array_filter([$this->kolomNama, $this->kolomSatuan]));
+    }
+
+    /** Kolom nama terqualifikasi dan terutip untuk klausa LOWER(...) pada query resolusi. */
+    public function namaTerkutip(): string
+    {
+        $modelClass = $this->model;
+        $model = new $modelClass;
+        $grammar = $model->getConnection()->getQueryGrammar();
+
+        return $grammar->wrap($model->qualifyColumn($this->kolomNama));
+    }
 }

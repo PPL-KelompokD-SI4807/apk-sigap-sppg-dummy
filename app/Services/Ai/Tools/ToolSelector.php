@@ -81,7 +81,7 @@ class ToolSelector
         $fullTokens = TokenBudget::estimate($full);
 
         if (! $this->isEnabled() || $fullTokens <= max(0, (int) config('ai.tool_selection.threshold_tokens', 2500))) {
-            return new ToolSelection($allowed, $full, false, $fullTokens, $fullTokens);
+            return new ToolSelection(['tools' => $allowed, 'schemas' => $full, 'active' => false, 'fullTokens' => $fullTokens, 'selectedTokens' => $fullTokens]);
         }
 
         $maxTools = max(1, (int) config('ai.tool_selection.max_tools', 10));
@@ -122,7 +122,7 @@ class ToolSelector
             }
         }
 
-        return new ToolSelection($selected, $schemas, true, $fullTokens, $tokens, array_values(array_unique($others)));
+        return new ToolSelection(['tools' => $selected, 'schemas' => $schemas, 'active' => true, 'fullTokens' => $fullTokens, 'selectedTokens' => $tokens, 'otherModules' => array_values(array_unique($others))]);
     }
 
     /**
@@ -144,7 +144,7 @@ class ToolSelector
         $fullTokens = TokenBudget::estimate($full);
 
         if ((string) config('ai.tool_selection.mode', 'auto') === 'off') {
-            return new ToolSelection($allowed, $full, false, $fullTokens, $fullTokens);
+            return new ToolSelection(['tools' => $allowed, 'schemas' => $full, 'active' => false, 'fullTokens' => $fullTokens, 'selectedTokens' => $fullTokens]);
         }
 
         $tulisFoto = array_flip(array_map('strval', (array) config('ai.foto.tool_tulis', [])));
@@ -191,7 +191,7 @@ class ToolSelector
             $tokens += $cost;
         }
 
-        return new ToolSelection($selected, $schemas, true, $fullTokens, $tokens);
+        return new ToolSelection(['tools' => $selected, 'schemas' => $schemas, 'active' => true, 'fullTokens' => $fullTokens, 'selectedTokens' => $tokens]);
     }
 
     /**

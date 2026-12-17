@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Sppg;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\Sppg;
 use App\Support\PetaHak;
 use App\Support\Rbac;
@@ -11,6 +12,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Sppg */
 class SppgResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -36,9 +39,14 @@ class SppgResource extends JsonResource
             'telepon' => $sppg->telepon,
             'kapasitas_porsi_harian' => $sppg->kapasitas_porsi_harian,
             'status_operasional' => $sppg->status_operasional->value,
-            'created_at' => $sppg->created_at?->toIso8601String(),
-            'updated_at' => $sppg->updated_at?->toIso8601String(),
-        ] + ($keuangan ? [
+            ...$this->capWaktu($sppg),
+        ] + ($keuangan ? $this->keuangan($sppg, $user, $rekening) : []);
+    }
+
+    /** Kolom keuangan/rekening/pengaturan anggaran (hanya peran berhak baca modul keuangan). */
+    private function keuangan(Sppg $sppg, mixed $user, bool $rekening): array
+    {
+        return [
             'nama_ketua_yayasan' => $sppg->nama_ketua_yayasan,
         ] + ($rekening ? [
             'no_va' => $sppg->no_va,
@@ -53,6 +61,6 @@ class SppgResource extends JsonResource
                 'insentif_fasilitas_maks_hari_minggu' => $sppg->insentif_fasilitas_maks_hari_minggu,
             ],
             'izin' => PetaHak::izin($user, $sppg, ['ubah_saldo_awal' => 'ubahSaldoAwal']),
-        ] : []);
+        ];
     }
 }

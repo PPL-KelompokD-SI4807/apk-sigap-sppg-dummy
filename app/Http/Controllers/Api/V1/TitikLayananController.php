@@ -11,7 +11,9 @@ use App\Http\Resources\Pengguna\UndanganDibuatResource;
 use App\Http\Resources\TitikLayanan\TitikLayananResource;
 use App\Models\TitikLayanan;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Users\InvitationService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -61,7 +63,7 @@ class TitikLayananController extends ApiController
 
             // Non-admin: BelongsToSppg memaksa sppg_id = SPPG pengguna.
             $titik->save();
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'titik-layanan');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'titik-layanan']));
 
             return $titik;
         });
@@ -73,7 +75,7 @@ class TitikLayananController extends ApiController
     {
         DB::transaction(function () use ($request, $titikLayanan, $confirmer): void {
             $titikLayanan->update($request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'titik-layanan', $titikLayanan->getKey());
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'titik-layanan', 'targetId' => $titikLayanan->getKey()]));
         });
 
         return new TitikLayananResource($titikLayanan->refresh());
@@ -83,7 +85,7 @@ class TitikLayananController extends ApiController
     {
         $this->authorize('delete', $titikLayanan);
 
-        $this->hapusDenganDraf($request, 'titik-layanan', (int) $titikLayanan->getKey(), fn () => $titikLayanan->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf('titik-layanan', (int) $titikLayanan->getKey()), fn () => $titikLayanan->delete());
 
         return response()->noContent();
     }

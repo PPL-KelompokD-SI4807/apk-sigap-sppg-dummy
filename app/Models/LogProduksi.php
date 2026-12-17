@@ -3,19 +3,19 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BagianDariJadwalProduksi;
 use App\Models\Concerns\BelongsToSppg;
 use App\Models\Concerns\Berversi;
 use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 
 class LogProduksi extends Model
 {
-    use Auditable, BelongsToSppg, Berversi, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
+    use Auditable, BagianDariJadwalProduksi, BelongsToSppg, Berversi, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'log_produksis';
 
@@ -46,11 +46,6 @@ class LogProduksi extends Model
             'porsi_uji_organoleptik' => 'integer',
             'sisa_makanan_kg' => 'decimal:2',
         ];
-    }
-
-    public function jadwalProduksi(): BelongsTo
-    {
-        return $this->belongsTo(JadwalProduksi::class);
     }
 
     /**

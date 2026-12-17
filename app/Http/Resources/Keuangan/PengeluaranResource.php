@@ -4,6 +4,7 @@ namespace App\Http\Resources\Keuangan;
 
 use App\Enums\StatusPersetujuanPengeluaran;
 use App\Http\Resources\Concerns\FormatsWib;
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Http\Resources\LampiranResource;
 use App\Models\Pengeluaran;
 use App\Models\User;
@@ -16,7 +17,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin Pengeluaran */
 class PengeluaranResource extends JsonResource
 {
-    use FormatsWib;
+    use FormatsWib, KolomDasar;
 
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
@@ -28,30 +29,18 @@ class PengeluaranResource extends JsonResource
         $nota = $lampiranTersembunyi ? null : $p->lampiranUntukPath($p->nota_path);
 
         return [
-            'id' => $p->id,
-            'sppg_id' => $p->sppg_id,
+            ...$this->identitasSppg($p),
             'periode' => $p->tanggal?->format('Y-m'),
             'tanggal' => $p->tanggal?->toDateString(),
-            'kategori' => $p->kategori?->value,
-            'kategori_label' => $p->kategori?->label(),
-            'sub_kategori' => $p->sub_kategori?->value,
-            'sub_kategori_label' => $p->sub_kategori?->label(),
-            'uraian' => $p->uraian,
-            'nominal' => app(BudgetService::class)->rupiah($p->getRawOriginal('nominal') ?? $p->nominal),
-            'melebihi_anggaran' => (bool) $p->melebihi_anggaran,
-            'status_persetujuan' => $p->status_persetujuan->value,
-            'status_persetujuan_label' => $p->status_persetujuan->label(),
+            ...$this->kategoriDanNominal($p),
             'versi' => (int) $p->versi,
             'pembelian_bahan_id' => $p->pembelian_bahan_id,
-            'pemasok' => $p->pemasok === null ? null : ['id' => $p->pemasok->id, 'nama' => $p->pemasok->nama],
+            'pemasok' => $this->referensiNama($p->pemasok),
             'pencairan_dana_id' => $p->pencairan_dana_id,
-            'nota' => $nota === null ? null : ['lampiran_id' => $nota->id, 'url' => $nota->url(), 'mime' => $nota->mime, 'ukuran' => $nota->ukuran],
-            'lampiran' => $lampiranTersembunyi ? [] : LampiranResource::collection($p->relationLoaded('lampirans') ? $p->lampirans : $p->lampirans()->get()),
-            'lampiran_disembunyikan' => $lampiranTersembunyi,
-            'dicatat_oleh' => $p->pencatat === null ? null : ['id' => $p->pencatat->id, 'name' => $p->pencatat->name],
+            ...$this->berkas($p, $nota, $lampiranTersembunyi),
+            'dicatat_oleh' => $this->referensiPengguna($p->pencatat),
             'izin' => $this->izin($request->user(), $p),
-            'created_at' => $this->wib($p->created_at),
-            'updated_at' => $this->wib($p->updated_at),
+            ...$this->capWaktuWib($p),
         ] + ($p->relationLoaded('persetujuans') ? [
             'riwayat_persetujuan' => PersetujuanPengeluaranResource::collection($p->persetujuans),
         ] : []);
@@ -73,5 +62,31 @@ class PengeluaranResource extends JsonResource
         $izin['putuskan'] = $izin['putuskan'] && $p->status_persetujuan === StatusPersetujuanPengeluaran::Diajukan;
 
         return $izin;
+    }
+
+    /** @return array<string, mixed> */
+    private function kategoriDanNominal(Pengeluaran $p): array
+    {
+        return [
+            'kategori' => $p->kategori?->value,
+            'kategori_label' => $p->kategori?->label(),
+            'sub_kategori' => $p->sub_kategori?->value,
+            'sub_kategori_label' => $p->sub_kategori?->label(),
+            'uraian' => $p->uraian,
+            'nominal' => app(BudgetService::class)->rupiah($p->getRawOriginal('nominal') ?? $p->nominal),
+            'melebihi_anggaran' => (bool) $p->melebihi_anggaran,
+            'status_persetujuan' => $p->status_persetujuan->value,
+            'status_persetujuan_label' => $p->status_persetujuan->label(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function berkas(Pengeluaran $p, mixed $nota, bool $lampiranTersembunyi): array
+    {
+        return [
+            'nota' => $nota === null ? null : ['lampiran_id' => $nota->id, 'url' => $nota->url(), 'mime' => $nota->mime, 'ukuran' => $nota->ukuran],
+            'lampiran' => $lampiranTersembunyi ? [] : LampiranResource::collection($p->relationLoaded('lampirans') ? $p->lampirans : $p->lampirans()->get()),
+            'lampiran_disembunyikan' => $lampiranTersembunyi,
+        ];
     }
 }

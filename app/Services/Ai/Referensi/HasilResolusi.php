@@ -22,17 +22,30 @@ final class HasilResolusi
 
     public const DITOLAK = 'ditolak';
 
+    public readonly string $status;
+
+    public readonly ?KandidatReferensi $item;
+
+    /** @var list<KandidatReferensi> */
+    public readonly array $kandidat;
+
+    public readonly bool $lebihBanyak;
+
+    /** Rujukan yang dicari, sudah dinormalisasi (untuk pesan; bukan data basis data). */
+    public readonly string $dicari;
+
     /**
-     * @param  list<KandidatReferensi>  $kandidat
-     * @param  string  $dicari  rujukan yang dicari, sudah dinormalisasi (untuk pesan; bukan data basis data)
+     * @param  array{status: string, item?: ?KandidatReferensi, kandidat?: list<KandidatReferensi>,
+     *               lebihBanyak?: bool, dicari?: string}  $data
      */
-    public function __construct(
-        public readonly string $status,
-        public readonly ?KandidatReferensi $item = null,
-        public readonly array $kandidat = [],
-        public readonly bool $lebihBanyak = false,
-        public readonly string $dicari = '',
-    ) {}
+    public function __construct(array $data)
+    {
+        $this->status = $data['status'];
+        $this->item = $data['item'] ?? null;
+        $this->kandidat = $data['kandidat'] ?? [];
+        $this->lebihBanyak = $data['lebihBanyak'] ?? false;
+        $this->dicari = $data['dicari'] ?? '';
+    }
 
     public function tepat(): bool
     {

@@ -133,17 +133,17 @@ final class ProduksiWidgets
             return $hasil;
         };
 
-        $target = $peta($this->c->antara($this->c->tabel('jadwal_produksis'), 'jadwal_produksis.tanggal_produksi', $dari, $sampai)
+        $target = $peta($this->c->antara($this->c->tabel('jadwal_produksis'), 'jadwal_produksis.tanggal_produksi', [$dari, $sampai])
             ->where('status', '!=', StatusJadwalProduksi::Dibatalkan->value), 'jadwal_produksis.tanggal_produksi', 'jadwal_produksis.target_porsi');
 
         $realisasi = $peta($this->c->antara(
             $this->c->tabel('log_produksis')->join('jadwal_produksis as jp', 'jp.id', '=', 'log_produksis.jadwal_produksi_id'),
-            'jp.tanggal_produksi', $dari, $sampai,
+            'jp.tanggal_produksi', [$dari, $sampai],
         )->whereNull('jp.deleted_at')->where('jp.status', '!=', StatusJadwalProduksi::Dibatalkan->value), 'jp.tanggal_produksi', 'log_produksis.realisasi_porsi');
 
         $diterima = $peta($this->c->antara(
             $this->c->tabel('bukti_distribusis')->join('jadwal_distribusis as jd', 'jd.id', '=', 'bukti_distribusis.jadwal_distribusi_id'),
-            'jd.tanggal_distribusi', $dari, $sampai,
+            'jd.tanggal_distribusi', [$dari, $sampai],
         )->whereNull('jd.deleted_at')->where('jd.status', '!=', 'dibatalkan'), 'jd.tanggal_distribusi', 'bukti_distribusis.porsi_diterima');
 
         return $this->widget($this->c->periodeTren(), [

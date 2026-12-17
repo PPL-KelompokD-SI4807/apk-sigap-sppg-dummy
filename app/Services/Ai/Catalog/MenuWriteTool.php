@@ -89,7 +89,7 @@ class MenuWriteTool extends CatalogWriteTool implements MemakaiPilihanReferensi
             return ToolResult::denied('Pengguna tidak berhak membaca data bahan baku, jadi komposisi tidak dapat diisi lewat chat. Sarankan mengisi komposisi di Mini App.');
         }
 
-        [$daftar, $idTepat, $galat] = $this->resolusiBahan($user, $arguments[self::KOLOM], $context, $resolver, $jenis);
+        [$daftar, $idTepat, $galat] = $this->resolusiBahan($user, $arguments[self::KOLOM], $context);
 
         // Lintasan 2: setiap baris tetap menjadi satu baris draf (urutan dipertahankan). Bagian yang valid diisi; bagian
         // yang salah dikosongkan dan dicatat sebagai galat per kolom (`bahan.<i>.bahan_baku_id` / `.gram_per_porsi`),
@@ -192,8 +192,10 @@ class MenuWriteTool extends CatalogWriteTool implements MemakaiPilihanReferensi
     }
 
     /** @return array{list<array{?string, string, HasilResolusi}>, array<int, true>, array<string, list<string>>} */
-    private function resolusiBahan(User $user, array $bahan, ToolContext $context, ResolverReferensi $resolver, JenisReferensi $jenis): array
+    private function resolusiBahan(User $user, array $bahan, ToolContext $context): array
     {
+        $resolver = app(ResolverReferensi::class);
+        $jenis = JenisReferensi::bahanBaku();
         $daftar = [];
         $galat = [];
 
@@ -209,7 +211,7 @@ class MenuWriteTool extends CatalogWriteTool implements MemakaiPilihanReferensi
             $daftar[] = [
                 KonversiSatuan::angka($item['jumlah'] ?? null),
                 ResolverReferensi::normalisasi((string) ($item['satuan'] ?? '')),
-                $resolver->resolusi($user, $jenis, $item['nama'] ?? null, $item['bahan_baku_id'] ?? null, $context->teksPengguna),
+                $resolver->resolusi($user, $jenis, ['nama' => $item['nama'] ?? null, 'id' => $item['bahan_baku_id'] ?? null, 'teksPengguna' => $context->teksPengguna]),
             ];
         }
 

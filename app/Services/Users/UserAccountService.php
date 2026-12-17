@@ -93,12 +93,11 @@ class UserAccountService
 
     private function assertNotLastAdmin(User $target): void
     {
-        $others = User::query()->withoutGlobalScope(SppgScope::class)
+        $kueriAdmin = User::query()->withoutGlobalScope(SppgScope::class)
             ->where('role', Role::Admin->value)
             ->where('is_active', true)
-            ->whereKeyNot($target->getKey())
-            ->lockForUpdate()
-            ->count();
+            ->whereKeyNot($target->getKey());
+        $others = $kueriAdmin->lockForUpdate()->count();
 
         if ($others === 0) {
             $this->fail('Tidak dapat menonaktifkan, menghapus, atau menurunkan admin aktif terakhir.');

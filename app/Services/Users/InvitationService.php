@@ -221,12 +221,13 @@ class InvitationService
     /** @param array<string, mixed> $telegramUser */
     private function redeem(string $rawToken, array $telegramUser, ?TipeUndangan $expected): ConsumedInvitation
     {
-        $telegramId = $this->telegramId($telegramUser);
+        // Validasi id Telegram lebih dulu (redeemLocked menurunkannya lagi dari $telegramUser).
+        $this->telegramId($telegramUser);
         $hash = Invitation::hashToken($this->normalizeToken($rawToken));
 
         try {
             return AuditLog::withSource('bot', fn () => DB::transaction(
-                fn () => $this->redeemLocked($hash, $telegramId, $telegramUser, $expected),
+                fn () => $this->redeemLocked($hash, $telegramUser, $expected),
             ));
         } catch (UniqueConstraintViolationException) {
             // Balapan dua pemakaian dengan telegram_id sama: indeks unik users.telegram_id menang.
@@ -235,7 +236,7 @@ class InvitationService
     }
 
     /** @param array<string, mixed> $telegramUser */
-    private function redeemLocked(string $hash, int $telegramId, array $telegramUser, ?TipeUndangan $expected): ConsumedInvitation
+    private function redeemLocked(string $hash, array $telegramUser, ?TipeUndangan $expected): ConsumedInvitation
     {
         $invitation = Invitation::query()->where('token_hash', $hash)->lockForUpdate()->first();
 
@@ -271,6 +272,8 @@ class InvitationService
             throw new InvalidInvitationException(InvalidInvitationException::TERPAKAI);
         }
 
+        $telegramId = $this->telegramId($telegramUser);
+
         if ($invitation->tipe === TipeUndangan::Pengguna) {
             $user = $this->linkOrCreateUser($invitation, $telegramId, $telegramUser);
             $invitation->forceFill(['used_at' => now(), 'used_by' => $user->getKey()])->save();
@@ -299,7 +302,7 @@ class InvitationService
         $placeholder = $invitation->user_id !== null ? $this->lockPlaceholder($invitation) : null;
 
         if ($pemilik !== null) {
-            return $this->restoreUser($invitation, $pemilik, $placeholder, $telegramUser, $username);
+            return $this->restoreUser($invitation, $pemilik, $placeholder, $telegramUser);
         }
 
         if ($placeholder !== null) {
@@ -344,7 +347,7 @@ class InvitationService
      *
      * @param  array<string, mixed>  $telegramUser
      */
-    private function restoreUser(Invitation $invitation, User $lama, ?User $placeholder, array $telegramUser, ?string $username): User
+    private function restoreUser(Invitation $invitation, User $lama, ?User $placeholder, array $telegramUser): User
     {
         $this->assertPenerbitBerhak($invitation);
 
@@ -397,7 +400,7 @@ class InvitationService
             ->update(['status' => StatusAiDraft::Expired->value]);
 
         $lama->forceFill($atribut + [
-            'telegram_username' => $username,
+            'telegram_username' => $this->username($telegramUser),
             'username' => null,
             'password' => null,
             'password_changed_at' => null,

@@ -24,21 +24,25 @@ class Pbi15CatatKeluhanTest extends KasusDusk
             ->first();
     }
 
+    /** Buka formulir keluhan, pilih kategori, dan pastikan label prioritas otomatisnya tampil. */
+    private function bukaFormKeluhan(Browser $browser, string $kategori, string $teksPrioritas): Browser
+    {
+        return $this->buka($browser, '/keluhan/baru')
+            ->waitFor('textarea[name="deskripsi"]')
+            ->select('kategori', $kategori)
+            ->waitForText($teksPrioritas);
+    }
+
     public function test_relawan_mencatat_keluhan_biasa_dengan_prioritas_otomatis_rendah(): void
     {
         $deskripsi = 'Sambal terasa terlalu asin (uji Dusk)';
 
-        $this->browse(function (Browser $browser) use ($deskripsi): void {
-            $this->masuk($browser);
-            $this->buka($browser, '/keluhan/baru')
-                ->waitFor('textarea[name="deskripsi"]')
-                ->select('kategori', 'rasa')
-                ->waitForText('Prioritas otomatis: Rendah.')
+        $this->jelajahi(function (Browser $browser) use ($deskripsi): void {
+            $this->bukaFormKeluhan($browser, 'rasa', 'Prioritas otomatis: Rendah.')
                 ->type('deskripsi', $deskripsi)
                 ->press('Simpan')
-                ->waitFor('.detail')
-                ->assertSeeIn('.detail', $deskripsi)
-                ->assertSeeIn('.detail', 'Rendah');
+                ->waitFor('.detail');
+            $this->assertDetail($browser, $deskripsi, 'Rendah');
         });
 
         $keluhan = $this->cari($deskripsi);
@@ -51,12 +55,8 @@ class Pbi15CatatKeluhanTest extends KasusDusk
     {
         $deskripsi = 'Lauk berbau basi pada kotak kelima (uji Dusk)';
 
-        $this->browse(function (Browser $browser) use ($deskripsi): void {
-            $this->masuk($browser);
-            $this->buka($browser, '/keluhan/baru')
-                ->waitFor('textarea[name="deskripsi"]')
-                ->select('kategori', 'makanan_basi')
-                ->waitForText('Prioritas otomatis: KRITIS')
+        $this->jelajahi(function (Browser $browser) use ($deskripsi): void {
+            $this->bukaFormKeluhan($browser, 'makanan_basi', 'Prioritas otomatis: KRITIS')
                 ->type('deskripsi', $deskripsi)
                 ->press('Simpan')
                 ->waitForText('Keluhan kritis wajib dikaitkan dengan batch');

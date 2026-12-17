@@ -9,6 +9,7 @@ use App\Http\Requests\Pembelian\VerifikasiPembelianBahanRequest;
 use App\Http\Resources\Pembelian\PembelianBahanResource;
 use App\Models\PembelianBahan;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Pembelian\PembelianBahanService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -75,7 +76,7 @@ class PembelianBahanController extends ApiController
 
         $pembelian = DB::transaction(function () use ($user, $data): PembelianBahan {
             $baru = $this->service->catat($user, $data);
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $user, self::MODULE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => self::MODULE]));
 
             return $baru;
         });
@@ -100,7 +101,7 @@ class PembelianBahanController extends ApiController
 
         $hasil = DB::transaction(function () use ($user, $pembelianBahan, $data): PembelianBahan {
             $diubah = $this->service->ubah($user, $pembelianBahan, $data, (int) $data['versi']);
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $user, self::MODULE, (int) $diubah->getKey());
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => self::MODULE, 'targetId' => (int) $diubah->getKey()]));
 
             return $diubah;
         });

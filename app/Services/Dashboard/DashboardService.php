@@ -55,16 +55,7 @@ final class DashboardService
         $rentang = in_array($rentang, self::RENTANG_DIIZINKAN, true) ? $rentang : self::RENTANG_BAWAAN;
         [$cakupan, $pilihan] = $this->cakupan($user, $sppgId, $rentang);
 
-        $kunci = sprintf(
-            'dashboard:v1:u%d:%s:%s:%s:s%s:r%d:%s',
-            $user->getKey(),
-            $user->role->value,
-            $user->unit?->value ?? '-',
-            $cakupan->mode,
-            md5(implode(',', $cakupan->ids)),
-            $rentang,
-            $cakupan->hari(),
-        );
+        $kunci = $cakupan->kunciCache($rentang);
 
         return Cache::remember($kunci, self::TTL_DETIK, fn () => $this->susun($cakupan, $pilihan));
     }
@@ -76,15 +67,7 @@ final class DashboardService
     {
         $hariIni = CarbonImmutable::now((string) config('operasional.timezone', 'Asia/Jakarta'))->startOfDay();
         $investor = $user->isInvestor();
-
-        if ($user->isAdmin()) {
-            $kandidat = null;
-        } elseif ($investor) {
-            $kandidat = $this->sppgAktif->milik($user);
-        } else {
-            $sendiri = $this->sppgAktif->id($user);
-            $kandidat = $sendiri === null ? [] : [$sendiri];
-        }
+        $kandidat = $this->kandidatSppg($user, $investor);
 
         $baris = DB::table('sppgs')->whereNull('deleted_at')
             ->when($kandidat !== null, fn ($q) => $q->whereIn('id', $kandidat))
@@ -94,7 +77,7 @@ final class DashboardService
             ->all();
 
         if (! $user->isAdmin() && $baris === []) {
-            throw GalatAuth::respons(403, SppgAktif::TANPA_SPPG, 'Akun Anda belum terhubung dengan SPPG mana pun. Hubungi Admin.');
+            throw GalatAuth::respons(GalatAuth::inti(403, SppgAktif::TANPA_SPPG, 'Akun Anda belum terhubung dengan SPPG mana pun. Hubungi Admin.'));
         }
 
         // SPPG yang dipilih: ?sppg_id= lebih diutamakan daripada header X-SPPG-Id (investor).
@@ -114,7 +97,7 @@ final class DashboardService
                     'sppg_id' => ResolveSppgAktif::potongHeader((string) $pilih),
                 ]);
 
-                throw GalatAuth::respons(403, SppgAktif::DITOLAK, 'SPPG yang dipilih tidak dapat Anda akses. Pilih ulang SPPG aktif.', tambahan: ['header' => SppgAktif::HEADER]);
+                throw GalatAuth::respons(GalatAuth::inti(403, SppgAktif::DITOLAK, 'SPPG yang dipilih tidak dapat Anda akses. Pilih ulang SPPG aktif.'), GalatAuth::detail(tambahan: ['header' => SppgAktif::HEADER]));
             }
         }
 
@@ -122,9 +105,25 @@ final class DashboardService
         $mode = $pilih !== null || (count($ids) <= 1 && ! $user->isAdmin()) ? Cakupan::MODE_SATU : Cakupan::MODE_GABUNGAN;
 
         return [
-            new Cakupan($user, $ids, $dipilih, $mode, $hariIni, $rentang),
+            new Cakupan($user, ['ids' => $ids, 'sppg' => $dipilih, 'mode' => $mode], ['hariIni' => $hariIni, 'rentang' => $rentang]),
             $investor ? $baris : null,
         ];
+    }
+
+    /** @return list<int>|null himpunan SPPG kandidat (null = admin lintas SPPG) */
+    private function kandidatSppg(User $user, bool $investor): ?array
+    {
+        if ($user->isAdmin()) {
+            return null;
+        }
+
+        if ($investor) {
+            return $this->sppgAktif->milik($user);
+        }
+
+        $sendiri = $this->sppgAktif->id($user);
+
+        return $sendiri === null ? [] : [$sendiri];
     }
 
     /**
@@ -133,26 +132,8 @@ final class DashboardService
      */
     private function susun(Cakupan $c, ?array $pilihan): array
     {
-        $user = $c->user;
-
-        return [
-            'peran' => $user->role->value,
-            'unit' => $user->unit?->value,
-            'profil' => self::profilDari($user),
-            'mode' => $c->mode,
-            'rentang_hari' => $c->rentang,
-            'periode' => [
-                'zona_waktu' => (string) config('operasional.timezone', 'Asia/Jakarta'),
-                'hari_ini' => $c->hari(),
-                'bulan_berjalan' => ['bulan' => $c->bulan(), 'dari' => $c->awalBulan(), 'sampai' => $c->akhirBulan()],
-                'tren' => ['rentang_hari' => $c->rentang, 'dari' => $c->mulaiTren(), 'sampai' => $c->hari()],
-            ],
-            'dibuat_pada' => now()->toIso8601String(),
-            'cache_detik' => self::TTL_DETIK,
-            'sppg' => $c->sppg,
-            'sppg_pilihan' => $pilihan,
-            'widgets' => $this->widgets($c),
-        ];
+        return $c->dasarDashboard($pilihan, self::profilDari($c->user), self::TTL_DETIK)
+            + ['widgets' => $this->widgets($c)];
     }
 
     /** Kunci profil dashboard pengguna (admin, investor, kepala_sppg, ..., relawan_dapur|relawan_distribusi|relawan_tanpa_unit). */
@@ -178,8 +159,45 @@ final class DashboardService
         $admin = new AdminWidgets($c, $stok);
         $pembelian = Rbac::can($user, 'pembelian-bahan', 'R');
 
-        // kunci => [modul yang wajib dapat dibaca (R) | ['agregat:modul'], pembangun]
-        $daftar = match (true) {
+        $daftar = $this->daftarWidget($user, [
+            'distribusi' => $distribusi, 'produksi' => $produksi, 'mutu' => $mutu, 'stok' => $stok,
+            'keluhan' => $keluhan, 'keuangan' => $keuangan, 'gizi' => $gizi, 'rekap' => $rekap,
+            'admin' => $admin, 'pembelian' => $pembelian, 'c' => $c,
+        ]);
+
+        $hasil = [];
+
+        foreach ($daftar as $kunci => [$modul, $bangun]) {
+            $hasil[$kunci] = $this->bolehBaca($user, $modul) ? $bangun() : null;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Daftar widget per peran: kunci => [modul yang wajib dapat dibaca (R) | ['agregat:modul'], pembangun].
+     *
+     * @param  array<string, mixed>  $w  objek widget + cakupan ('c') + hak pembelian ('pembelian')
+     * @return array<string, array{0: list<string>, 1: callable}>
+     */
+    private function daftarWidget(User $user, array $w): array
+    {
+        return $user->isAdmin() || $user->isInvestor() || $user->role === Role::KepalaSppg
+            ? $this->daftarWidgetUtama($user, $w)
+            : $this->daftarWidgetLainnya($user, $w);
+    }
+
+    /**
+     * @param  array<string, mixed>  $w
+     * @return array<string, array{0: list<string>, 1: callable}>
+     */
+    private function daftarWidgetUtama(User $user, array $w): array
+    {
+        ['distribusi' => $distribusi, 'produksi' => $produksi, 'mutu' => $mutu, 'stok' => $stok,
+            'keluhan' => $keluhan, 'keuangan' => $keuangan, 'gizi' => $gizi, 'rekap' => $rekap,
+            'admin' => $admin, 'pembelian' => $pembelian, 'c' => $c] = $w;
+
+        return match (true) {
             $user->isAdmin() => [
                 'operasional_lintas_sppg' => [['jadwal', 'log-produksi'], fn () => $admin->operasional()],
                 'pengguna_aktif_per_peran' => [['pengguna'], fn () => $admin->penggunaAktif()],
@@ -195,7 +213,7 @@ final class DashboardService
                 'insiden_mutu' => [['mutu'], fn () => $mutu->insiden()],
                 'keluhan_kritis' => [['keluhan'], fn () => $keluhan->kritis()],
                 'bukti_nota' => [['keuangan'], fn () => $keuangan->buktiNota()],
-                'tren' => [['rekap-harian', 'keuangan', 'keluhan', 'mutu'], fn () => $this->trenGabungan($c, $produksi, $keuangan, $keluhan, $mutu)],
+                'tren' => [['rekap-harian', 'keuangan', 'keluhan', 'mutu'], fn () => $this->trenGabungan($c, [$produksi, $keuangan, $keluhan, $mutu])],
             ],
             $user->role === Role::KepalaSppg => [
                 'jadwal_produksi_hari_ini' => [['jadwal'], fn () => $produksi->jadwalHariIni()],
@@ -209,6 +227,20 @@ final class DashboardService
                 'pengajuan_menunggu_investor' => [['keuangan', 'persetujuan-menu'], fn () => $keuangan->pengajuanMenunggu()],
                 'rekap_harian' => [['rekap-harian'], fn () => $rekap->status()],
             ],
+            default => [],
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $w
+     * @return array<string, array{0: list<string>, 1: callable}>
+     */
+    private function daftarWidgetLainnya(User $user, array $w): array
+    {
+        ['distribusi' => $distribusi, 'produksi' => $produksi, 'mutu' => $mutu, 'stok' => $stok,
+            'keluhan' => $keluhan, 'keuangan' => $keuangan, 'gizi' => $gizi, 'pembelian' => $pembelian] = $w;
+
+        return match (true) {
             $user->role === Role::AhliGizi => [
                 'menu_hari_ini' => [['menu-gizi'], fn () => $gizi->menu()],
                 'gizi_vs_standar' => [['menu-gizi'], fn () => $gizi->giziVsStandar()],
@@ -243,14 +275,6 @@ final class DashboardService
             ],
             default => [],
         };
-
-        $hasil = [];
-
-        foreach ($daftar as $kunci => [$modul, $bangun]) {
-            $hasil[$kunci] = $this->bolehBaca($user, $modul) ? $bangun() : null;
-        }
-
-        return $hasil;
     }
 
     /**
@@ -278,8 +302,10 @@ final class DashboardService
      *
      * @return array<string, mixed>
      */
-    private function trenGabungan(Cakupan $c, ProduksiWidgets $produksi, KeuanganWidgets $keuangan, KeluhanWidgets $keluhan, MutuWidgets $mutu): array
+    /** @param array{0: ProduksiWidgets, 1: KeuanganWidgets, 2: KeluhanWidgets, 3: MutuWidgets} $widgets */
+    private function trenGabungan(Cakupan $c, array $widgets): array
     {
+        [$produksi, $keuangan, $keluhan, $mutu] = $widgets;
         $porsi = $produksi->trenPorsi();
 
         return [

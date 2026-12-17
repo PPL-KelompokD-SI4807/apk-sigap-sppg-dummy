@@ -5,6 +5,7 @@ namespace App\Http\Requests\Keluhan;
 use App\Enums\KategoriKeluhan;
 use App\Enums\PrioritasKeluhan;
 use App\Enums\SumberKeluhan;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Lampiran\AturanLampiranIds;
 use App\Models\FeedbackKeluhan;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,6 +14,8 @@ use Illuminate\Validation\Rule;
 /** Aturan dipakai POST /keluhan dan dry-run draf Agen AI. sppg_id dari body hanya dipercaya untuk Admin. */
 class StoreKeluhanRequest extends FormRequest
 {
+    use HasAiDraftId;
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', FeedbackKeluhan::class) ?? false;
@@ -41,7 +44,7 @@ class StoreKeluhanRequest extends FormRequest
             'jadwal_produksi_id' => $terkait('jadwal_produksis'),
             'batch_tidak_diketahui' => ['nullable', 'boolean'],
             'deskripsi' => ['required', 'string', 'max:2000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ] + AturanLampiranIds::untuk('keluhan');
     }
 

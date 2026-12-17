@@ -4,6 +4,8 @@ namespace App\Http\Requests\Jadwal;
 
 use App\Enums\StatusJadwalProduksi;
 use App\Enums\StatusPersetujuanMenu;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\JadwalProduksi;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,6 +13,8 @@ use Illuminate\Validation\Rule;
 /** Aturan jadwal produksi (satu sumber; store, update, dan dry-run draf Agen AI). */
 class StoreJadwalProduksiRequest extends FormRequest
 {
+    use AturanStoreUpdate, HasAiDraftId;
+
     protected function jadwal(): ?JadwalProduksi
     {
         $jadwal = $this->route('jadwal');
@@ -23,7 +27,7 @@ class StoreJadwalProduksiRequest extends FormRequest
     {
         $jadwal = $this->jadwal();
 
-        return $jadwal !== null ? $this->user()->can('update', $jadwal) : $this->user()->can('create', JadwalProduksi::class);
+        return $this->otorisasiStoreUpdate($jadwal, JadwalProduksi::class);
     }
 
     /** @return array<string, mixed> */
@@ -32,7 +36,7 @@ class StoreJadwalProduksiRequest extends FormRequest
         $jadwal = $this->jadwal();
         $sppgId = $jadwal?->sppg_id ?? $this->user()->sppg_id;
         $buat = $jadwal === null;
-        $wajib = $buat ? 'required' : 'sometimes';
+        $wajib = $this->reqWajib($buat);
 
         return [
             'menu_id' => [$wajib, 'integer', $this->aturanMenu($sppgId, $jadwal)],
@@ -41,8 +45,8 @@ class StoreJadwalProduksiRequest extends FormRequest
             'target_porsi' => [$wajib, 'integer', 'min:1', 'max:1000000'],
             'status' => $buat ? ['sometimes', Rule::in([StatusJadwalProduksi::Direncanakan->value])] : ['sometimes', Rule::enum(StatusJadwalProduksi::class)],
             'catatan' => ['nullable', 'string', 'max:2000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
-        ] + ($buat ? [] : ['versi' => ['sometimes', 'integer', 'min:1']]);
+            ...$this->aiDraftRules(),
+        ] + $this->aturanVersi($buat);
     }
 
     /**

@@ -12,7 +12,9 @@ use App\Http\Resources\BahanBaku\MutasiStokResource;
 use App\Models\BahanBaku;
 use App\Models\MutasiStok;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Stock\StockService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -94,7 +96,7 @@ class BahanBakuController extends ApiController
             }
 
             $bahan->save();
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE]));
 
             return $bahan;
         });
@@ -116,7 +118,7 @@ class BahanBakuController extends ApiController
 
         DB::transaction(function () use ($request, $bahanBaku, $data): void {
             $bahanBaku->fill($data)->save();
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $bahanBaku->id);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $bahanBaku->id]));
         });
 
         return new BahanBakuResource($bahanBaku->load('pemasok:id,nama'));
@@ -138,7 +140,7 @@ class BahanBakuController extends ApiController
             ]);
         }
 
-        $this->hapusDenganDraf($request, self::MODULE, (int) $bahanBaku->getKey(), fn () => $bahanBaku->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf(self::MODULE, (int) $bahanBaku->getKey()), fn () => $bahanBaku->delete());
 
         return response()->noContent();
     }
@@ -173,7 +175,7 @@ class BahanBakuController extends ApiController
                 $request->user(),
                 $data,
             );
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $bahanBaku->id, resource: 'mutasi_stok');
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $bahanBaku->id, 'resource' => 'mutasi_stok']));
 
             return $mutasi;
         });

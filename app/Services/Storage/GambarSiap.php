@@ -12,14 +12,23 @@ final class GambarSiap
 
     public readonly string $sha256;
 
+    public readonly string $ekstensi;
+
+    public readonly int $lebar;
+
+    public readonly int $tinggi;
+
+    public readonly bool $diencodeUlang;
+
     public function __construct(
         public readonly string $isi,
         public readonly string $mime,
-        public readonly string $ekstensi,
-        public readonly int $lebar,
-        public readonly int $tinggi,
-        public readonly bool $diencodeUlang,
+        DimensiGambar $dimensi,
     ) {
+        $this->ekstensi = (string) config("unggahan.mime.{$mime}");
+        $this->lebar = $dimensi->lebar;
+        $this->tinggi = $dimensi->tinggi;
+        $this->diencodeUlang = $dimensi->diencodeUlang;
         $this->ukuran = strlen($isi);
         $this->sha256 = hash('sha256', $isi);
     }

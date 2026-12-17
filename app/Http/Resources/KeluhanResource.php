@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Http\Resources\Concerns\FormatsWib;
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\FeedbackKeluhan;
 use App\Support\LampiranTersembunyi;
 use Illuminate\Http\Request;
@@ -11,7 +12,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin FeedbackKeluhan */
 class KeluhanResource extends JsonResource
 {
-    use FormatsWib;
+    use FormatsWib, KolomDasar;
 
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
@@ -21,9 +22,8 @@ class KeluhanResource extends JsonResource
         $lampiranTersembunyi = LampiranTersembunyi::untuk($request->user(), 'keluhan');
 
         return [
-            'id' => $this->id,
-            'sppg_id' => $this->sppg_id,
-            'titik_layanan' => $this->titikLayanan === null ? null : ['id' => $this->titikLayanan->id, 'nama' => $this->titikLayanan->nama],
+            ...$this->identitasSppg($this->resource),
+            'titik_layanan' => $this->referensiNama($this->titikLayanan),
             'jadwal_produksi_id' => $this->jadwal_produksi_id,
             'jadwal_produksi_tanggal' => $this->jadwalProduksi?->tanggal_produksi?->toDateString(),
             'sumber' => $this->sumber->value,
@@ -40,8 +40,7 @@ class KeluhanResource extends JsonResource
             'ditangani_oleh' => $orang($this->penangan),
             'dieskalasi_pada' => $this->wib($this->dieskalasi_pada),
             'selesai_pada' => $this->wib($this->selesai_pada),
-            'created_at' => $this->wib($this->created_at),
-            'updated_at' => $this->wib($this->updated_at),
+            ...$this->capWaktuWib($this->resource),
         ];
     }
 }

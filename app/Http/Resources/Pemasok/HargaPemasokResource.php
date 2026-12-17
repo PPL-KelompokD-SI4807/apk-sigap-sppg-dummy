@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Pemasok;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\HargaPemasok;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -9,6 +10,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin HargaPemasok */
 class HargaPemasokResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -17,8 +20,7 @@ class HargaPemasokResource extends JsonResource
         $hariIni = now((string) config('operasional.timezone', 'Asia/Jakarta'))->toDateString();
 
         return [
-            'id' => $h->id,
-            'sppg_id' => $h->sppg_id,
+            ...$this->identitasSppg($h),
             'pemasok_id' => $h->pemasok_id,
             'bahan_baku_id' => $h->bahan_baku_id,
             'bahan_baku_nama' => $h->relationLoaded('bahanBaku') ? $h->bahanBaku?->nama : null,

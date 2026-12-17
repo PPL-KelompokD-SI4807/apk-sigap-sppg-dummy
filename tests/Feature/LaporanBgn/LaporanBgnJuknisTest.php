@@ -9,6 +9,9 @@ use App\Enums\SubKategoriPengeluaran;
 use App\Models\Sppg;
 use App\Services\LaporanBgn\LaporanBgnPdfService;
 use App\Services\LaporanBgn\LaporanBgnService;
+use App\Services\LaporanBgn\OpsiSusunLaporan;
+use App\Services\LaporanBgn\PeriodeLaporan;
+use App\Services\LaporanBgn\PermintaanLaporanBgn;
 use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -328,7 +331,7 @@ class LaporanBgnJuknisTest extends LaporanBgnTestCase
     {
         $this->forgetActor();
         $sppg = Sppg::query()->withoutGlobalScopes()->findOrFail($this->sppgA);
-        $data = app(LaporanBgnService::class)->susun(JenisLaporanBgn::BulananPenerima, $sppg, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-30'), $this->akuntanA);
+        $data = app(LaporanBgnService::class)->susun(new PermintaanLaporanBgn(JenisLaporanBgn::BulananPenerima, $sppg, new PeriodeLaporan(CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-30'))), new OpsiSusunLaporan($this->akuntanA));
 
         $peserta = array_column($data['kolom']['peserta_didik'], 'label');
         $non = array_column($data['kolom']['non_peserta_didik'], 'label');

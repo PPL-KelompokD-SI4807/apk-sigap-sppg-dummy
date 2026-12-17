@@ -12,6 +12,8 @@ use PHPUnit\Framework\TestCase;
  */
 class RecordPresenterPemisahLainTest extends TestCase
 {
+    use MemastikanPenyamaran;
+
     private const NIK = '3201012345678901';
 
     private const HP = '081234567890';
@@ -44,10 +46,7 @@ class RecordPresenterPemisahLainTest extends TestCase
         $hp = implode($pemisah, str_split(self::HP, 4));
 
         foreach (["hp {$hp}", "NIK {$nik}", "hubungi {$hp} atau {$nik}"] as $masukan) {
-            $hasil = RecordPresenter::redactContact($masukan);
-
-            $this->assertStringContainsString(RecordPresenter::REDACTED, $hasil);
-            $this->assertDoesNotMatchRegularExpression('/\d{3}/', $hasil, "digit lolos: {$hasil}");
+            $this->assertHasilTersamar(RecordPresenter::redactContact($masukan));
         }
     }
 }

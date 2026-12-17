@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Armada;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\Pengemudi;
 use App\Support\Rbac;
 use Illuminate\Http\Request;
@@ -17,6 +18,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class PengemudiResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -25,8 +28,7 @@ class PengemudiResource extends JsonResource
         $lihatPribadi = Rbac::can($request->user(), 'armada', 'U');
 
         return [
-            'id' => $p->id,
-            'sppg_id' => $p->sppg_id,
+            ...$this->identitasSppg($p),
             'nama' => $p->nama,
             $this->mergeWhen($lihatPribadi, [
                 'no_hp' => $p->no_hp,
@@ -35,8 +37,7 @@ class PengemudiResource extends JsonResource
             ]),
             'sim_status' => $p->simStatus(),
             'is_active' => $p->is_active,
-            'created_at' => $p->created_at?->toIso8601String(),
-            'updated_at' => $p->updated_at?->toIso8601String(),
+            ...$this->capWaktu($p),
         ];
     }
 }

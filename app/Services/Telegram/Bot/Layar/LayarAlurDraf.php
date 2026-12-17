@@ -149,6 +149,6 @@ final class LayarAlurDraf extends LayarModulDasar implements LayarAksi
         $formulir = $d['rute'] === null ? null
             : TelegramBotService::webAppButton('Buka formulir', app(TelegramBotService::class)->miniAppUrl(['r' => $d['rute']], $d['rute']));
 
-        return $this->susun($user, $sppgId, $konteks, $isi, barisTombol: $formulir === null ? [] : [[$formulir]], namaSppg: false);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi, OpsiSusunLayar::denganTombol($formulir === null ? [] : [[$formulir]], false));
     }
 }

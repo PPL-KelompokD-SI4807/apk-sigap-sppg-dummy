@@ -10,20 +10,16 @@ use Tests\TestCase;
  */
 class HeaderKeamananWebTest extends TestCase
 {
+    use MembacaHeaderNginx;
+
     private function header(string $nama): array
     {
-        $isi = file_get_contents(base_path('docker/nginx/snippets/headers-webapp.conf'));
-        preg_match_all('/^add_header\s+'.preg_quote($nama, '/').'\s+"([^"]*)"/mi', $isi, $m);
-
-        return $m[1];
+        return $this->headerDari('docker/nginx/snippets/headers-webapp.conf', $nama);
     }
 
     private function blok(string $pola): string
     {
-        $app = file_get_contents(base_path('docker/nginx/snippets/sigap-web.conf'));
-        $this->assertSame(1, preg_match('/'.$pola.'\s*\{(.*?)\n\}/s', $app, $m), $pola);
-
-        return $m[1];
+        return $this->blokLocation('docker/nginx/snippets/sigap-web.conf', $pola);
     }
 
     public function test_csp_web_tegak_tanpa_telegram_dan_tanpa_pelonggaran_skrip(): void

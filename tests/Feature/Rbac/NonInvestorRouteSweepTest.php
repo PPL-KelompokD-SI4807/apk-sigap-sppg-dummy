@@ -79,6 +79,16 @@ class NonInvestorRouteSweepTest extends TestCase
         $this->kepalaA = User::factory()->role(Role::KepalaSppg)->create(['sppg_id' => $this->sppgA]);
         $this->rekanA = User::factory()->role(Role::StafGudang)->create(['sppg_id' => $this->sppgA]);
 
+        $this->params = $this->parameterFixture();
+    }
+
+    /**
+     * Fixture satu baris per modul di SPPG A; id-nya menjadi parameter URI sapuan rute.
+     *
+     * @return array<string, string|int>
+     */
+    private function parameterFixture(): array
+    {
         $titik = TitikLayanan::factory()->create(['sppg_id' => $this->sppgA]);
         $penerima = PenerimaManfaat::factory()->create(['sppg_id' => $this->sppgA, 'titik_layanan_id' => $titik->id]);
         $bahan = BahanBaku::factory()->create(['sppg_id' => $this->sppgA]);
@@ -145,7 +155,7 @@ class NonInvestorRouteSweepTest extends TestCase
         ]);
         $akun = $this->parameterAkun();
 
-        $this->params = [
+        return [
             ...$akun,
             'armada' => $armada->id,
             'pengemudi' => $pengemudi->id,

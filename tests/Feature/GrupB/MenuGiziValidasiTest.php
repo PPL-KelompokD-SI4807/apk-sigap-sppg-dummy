@@ -8,21 +8,6 @@ use Illuminate\Support\Str;
 
 class MenuGiziValidasiTest extends GrupBTestCase
 {
-    private function payload(array $override = []): array
-    {
-        return array_merge([
-            'nama_menu' => 'Nasi Ayam Sayur Bayam',
-            'kelompok_sasaran' => 'siswa',
-            'tanggal_sajian' => '2026-11-02',
-            'siklus' => 'Siklus 1',
-            'energi_kkal' => 620,
-            'protein_g' => 22,
-            'lemak_g' => 18,
-            'karbohidrat_g' => 90,
-            'serat_g' => 7,
-        ], $override);
-    }
-
     private function standarPayload(array $override = []): array
     {
         return array_merge([
@@ -44,7 +29,7 @@ class MenuGiziValidasiTest extends GrupBTestCase
     {
         $this->login(Role::AhliGizi);
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'nama_menu' => str_repeat('m', 256),
             'siklus' => str_repeat('s', 51),
             'catatan' => str_repeat('c', 2001),
@@ -53,12 +38,12 @@ class MenuGiziValidasiTest extends GrupBTestCase
         ]))->assertUnprocessable()
             ->assertJsonValidationErrors(['nama_menu', 'siklus', 'catatan', 'tanggal_sajian', 'ai_draft_id']);
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'ai_draft_id' => (string) Str::uuid(),
         ]))->assertUnprocessable()
             ->assertJsonValidationErrors('ai_draft_id');
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'nama_menu' => str_repeat('m', 255),
             'siklus' => str_repeat('s', 50),
             'catatan' => str_repeat('c', 2000),
@@ -70,7 +55,7 @@ class MenuGiziValidasiTest extends GrupBTestCase
         $bahan = BahanBaku::factory()->create(['sppg_id' => $this->sppgA->id]);
         $this->login(Role::AhliGizi);
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'energi_kkal' => 100000,
             'protein_g' => 100000,
             'lemak_g' => 100000,
@@ -87,7 +72,7 @@ class MenuGiziValidasiTest extends GrupBTestCase
                 'bahan.0.gram_per_porsi',
             ]);
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'energi_kkal' => 99999,
             'protein_g' => 99999,
             'lemak_g' => 99999,
@@ -105,7 +90,7 @@ class MenuGiziValidasiTest extends GrupBTestCase
         $daftarBahan = BahanBaku::factory()->count(51)->create(['sppg_id' => $this->sppgA->id]);
         $this->login(Role::AhliGizi);
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'bahan' => [['bahan_baku_id' => $terhapus->id, 'gram_per_porsi' => 50]],
         ]))->assertUnprocessable()
             ->assertJsonValidationErrors('bahan.0.bahan_baku_id');
@@ -115,7 +100,7 @@ class MenuGiziValidasiTest extends GrupBTestCase
             'gram_per_porsi' => 10,
         ])->all();
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload([
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu([
             'bahan' => $komposisi,
         ]))->assertUnprocessable()
             ->assertJsonValidationErrors('bahan');

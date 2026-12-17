@@ -11,6 +11,8 @@ use App\Http\Resources\NotifikasiPerjalananResource;
 use App\Models\JadwalDistribusi;
 use App\Models\NotifikasiPerjalanan;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
+use App\Services\Perjalanan\OpsiBerangkat;
 use App\Services\Perjalanan\TripNotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -78,11 +80,10 @@ class NotifikasiPerjalananController extends ApiController
         $data = $request->validated();
         $jadwal = JadwalDistribusi::query()->with(['titikLayanan', 'armada', 'jadwalProduksi'])->findOrFail($data['jadwal_distribusi_id']);
 
-        $hasil = $this->service->pratinjau(
-            $jadwal,
+        $hasil = $this->service->pratinjau($jadwal, new OpsiBerangkat(
             isset($data['waktu_berangkat']) ? Carbon::parse($data['waktu_berangkat']) : null,
             isset($data['estimasi_menit']) ? (int) $data['estimasi_menit'] : null,
-        );
+        ));
 
         return response()->json(['data' => [
             'waktu_berangkat' => $this->wib($hasil['waktu_berangkat']),
@@ -100,13 +101,11 @@ class NotifikasiPerjalananController extends ApiController
         $jadwal = JadwalDistribusi::query()->with(['titikLayanan', 'armada', 'jadwalProduksi'])->findOrFail($data['jadwal_distribusi_id']);
 
         $notifikasi = DB::transaction(function () use ($request, $data, $jadwal, $confirmer) {
-            $baru = $this->service->mulai(
-                $request->user(),
-                $jadwal,
+            $baru = $this->service->mulai($request->user(), $jadwal, new OpsiBerangkat(
                 isset($data['waktu_berangkat']) ? Carbon::parse($data['waktu_berangkat']) : null,
                 isset($data['estimasi_menit']) ? (int) $data['estimasi_menit'] : null,
-            );
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $request->user(), 'notifikasi-perjalanan');
+            ));
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => 'notifikasi-perjalanan']));
 
             return $baru;
         });
@@ -131,7 +130,7 @@ class NotifikasiPerjalananController extends ApiController
                 StatusPerjalanan::from($data['status']),
                 $data['alasan'] ?? null,
             );
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $request->user(), 'notifikasi-perjalanan', (int) $hasil->id);
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => 'notifikasi-perjalanan', 'targetId' => (int) $hasil->id]));
 
             return $hasil;
         });

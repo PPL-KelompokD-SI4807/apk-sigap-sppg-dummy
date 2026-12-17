@@ -42,7 +42,10 @@ class StoreBuktiDistribusiRequest extends FormRequest
             }
 
             $jadwal = JadwalDistribusi::query()->find((int) $this->input('jadwal_distribusi_id'));
-            $this->periksaPorsi($validator, $jadwal?->jumlah_porsi, $this->input('porsi_diterima'), $this->input('catatan_selisih'));
+            $this->periksaPorsi($validator, $jadwal?->jumlah_porsi, [
+                'porsi_diterima' => $this->input('porsi_diterima'),
+                'catatan_selisih' => $this->input('catatan_selisih'),
+            ]);
         }];
     }
 }

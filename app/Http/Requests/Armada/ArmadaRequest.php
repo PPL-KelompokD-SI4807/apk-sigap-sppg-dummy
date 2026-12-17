@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Armada;
 
 use App\Enums\StatusArmada;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
 use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Concerns\ResolvesTargetSppg;
 use App\Models\Armada;
@@ -15,7 +16,7 @@ use Illuminate\Validation\Rule;
  */
 abstract class ArmadaRequest extends FormRequest
 {
-    use HasAiDraftId, ResolvesTargetSppg;
+    use AturanStoreUpdate, HasAiDraftId, ResolvesTargetSppg;
 
     abstract protected function creating(): bool;
 
@@ -31,7 +32,7 @@ abstract class ArmadaRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $req = $this->creating() ? 'required' : 'sometimes';
+        $req = $this->reqWajib($this->creating());
         $armada = $this->route('armada');
         $sppgId = $armada instanceof Armada ? (int) $armada->sppg_id : $this->targetSppgId();
 
@@ -39,16 +40,12 @@ abstract class ArmadaRequest extends FormRequest
             'plat_nomor' => [$req, 'string', 'max:20', 'regex:/^[A-Z]{1,2} \d{1,4}( [A-Z]{1,3})?$/',
                 Rule::unique('armadas', 'plat_nomor')->where('sppg_id', $sppgId)
                     ->ignore($armada instanceof Armada ? $armada->getKey() : null)],
-            'jenis' => [$req, 'string', 'max:50'],
+            'jenis' => $this->teksWajib($req, 50),
             'kapasitas_box' => ['sometimes', 'integer', 'min:0', 'max:100000'],
             'status' => ['sometimes', Rule::enum(StatusArmada::class)],
         ];
 
-        if ($this->creating()) {
-            $rules['sppg_id'] = $this->sppgRule();
-        }
-
-        return $rules + $this->aiDraftRules();
+        return $this->aturanDenganSppg($rules, $this->creating()) + $this->aiDraftRules();
     }
 
     /** @return array<string, string> */

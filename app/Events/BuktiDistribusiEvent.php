@@ -12,7 +12,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  */
 abstract class BuktiDistribusiEvent implements ShouldDispatchAfterCommit
 {
-    use Dispatchable;
+    use Dispatchable, IsiMuatanEvent;
 
     public readonly int $id;
 
@@ -45,19 +45,7 @@ abstract class BuktiDistribusiEvent implements ShouldDispatchAfterCommit
      */
     public function __construct(array $data)
     {
-        $this->id = $data['id'];
-        $this->sppgId = $data['sppgId'];
-        $this->jadwalDistribusiId = $data['jadwalDistribusiId'];
-        $this->titikLayananId = $data['titikLayananId'];
-        $this->titikLayananNama = $data['titikLayananNama'];
-        $this->porsiDikirim = $data['porsiDikirim'];
-        $this->porsiDiterima = $data['porsiDiterima'];
-        $this->namaPic = $data['namaPic'];
-        $this->waktuTiba = $data['waktuTiba'];
-        $this->acuanTiba = $data['acuanTiba'];
-        $this->terlambat = $data['terlambat'];
-        $this->menitKeterlambatan = $data['menitKeterlambatan'];
-        $this->dicatatOleh = $data['dicatatOleh'];
+        $this->isiMuatan($data);
     }
 
     public static function dari(BuktiDistribusi $b): static

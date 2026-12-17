@@ -151,7 +151,7 @@ final class PengisiDataUji
         $menus = $this->menu($bahan);
         $this->hargaDanPengajuan($pemasoks, $bahan, $menus[2]);
         [$armadas, $pengemudis] = $this->armadaDanPengemudi();
-        $jadwalHariIni = $this->operasional($titik, $menus, $armadas, $pengemudis);
+        $jadwalHariIni = $this->operasional($titik, $menus, [$armadas, $pengemudis]);
         $this->keluhan($titik, $jadwalHariIni);
         $this->keuangan($pemasoks, $bahan);
         $this->rekapHarian();
@@ -467,8 +467,9 @@ final class PengisiDataUji
      * @param  list<Armada>  $armadas
      * @param  list<Pengemudi>  $pengemudis
      */
-    private function operasional(array $titik, array $menus, array $armadas, array $pengemudis): JadwalProduksi
+    private function operasional(array $titik, array $menus, array $armadaPengemudi): JadwalProduksi
     {
+        [$armadas, $pengemudis] = $armadaPengemudi;
         $target = array_sum(array_column(self::TITIK, 3));
         $jadwalHariIni = null;
 
@@ -567,7 +568,7 @@ final class PengisiDataUji
                 }
 
                 if ($i === 0) {
-                    $this->notifikasi($dist, $titik[$i], $tanggal, $jamBerangkat, $jamTiba, $menitEstimasi, $lampau);
+                    $this->notifikasi($dist, $titik[$i], ['tanggal' => $tanggal, 'jamBerangkat' => $jamBerangkat, 'jamTiba' => $jamTiba, 'menit' => $menitEstimasi, 'lampau' => $lampau]);
                 }
             }
 
@@ -583,8 +584,9 @@ final class PengisiDataUji
      * Notifikasi perjalanan titik pertama tiap hari. PIC tidak terhubung ke Telegram sehingga notifikasi dialihkan
      * ke Kepala SPPG dan berstatus tidak_terkirim (tidak ada pesan sungguhan yang dikirim).
      */
-    private function notifikasi(JadwalDistribusi $dist, TitikLayanan $titik, CarbonImmutable $tanggal, string $jamBerangkat, string $jamTiba, int $menit, bool $lampau): void
+    private function notifikasi(JadwalDistribusi $dist, TitikLayanan $titik, array $jadwal): void
     {
+        ['tanggal' => $tanggal, 'jamBerangkat' => $jamBerangkat, 'jamTiba' => $jamTiba, 'menit' => $menit, 'lampau' => $lampau] = $jadwal;
         $berangkat = $this->waktu($tanggal, $jamBerangkat);
         $estimasi = $this->waktu($tanggal, $jamTiba);
 
@@ -685,16 +687,16 @@ final class PengisiDataUji
         ];
 
         foreach ($disetujui as [$kategori, $uraian, $nominal, $hariLalu, $pemasokId]) {
-            $this->pengeluaran($pencairan, $kategori, $uraian, $nominal, $tanggal($hariLalu), StatusPersetujuanPengeluaran::Disetujui, $pemasokId);
+            $this->pengeluaran($pencairan, ['kategori' => $kategori, 'uraian' => $uraian, 'nominal' => $nominal, 'tanggal' => $tanggal($hariLalu), 'status' => StatusPersetujuanPengeluaran::Disetujui, 'pemasokId' => $pemasokId]);
         }
 
         // Pembelian bahan: satu menunggu verifikasi, satu terverifikasi (beserta pengeluaran disetujui).
         $koperasi = $pemasoks[0];
-        $this->pembelian($bahan['Beras'], $koperasi, 50, 12500, $this->hari->toDateString(), StatusPembelianBahan::Diajukan);
+        $this->pembelian($bahan['Beras'], $koperasi, ['jumlah' => 50, 'harga' => 12500, 'tanggal' => $this->hari->toDateString(), 'status' => StatusPembelianBahan::Diajukan]);
 
         $tanggalTelur = $tanggal(1);
-        $telur = $this->pembelian($bahan['Telur'], $koperasi, 20, 28000, $tanggalTelur, StatusPembelianBahan::Terverifikasi);
-        $pengeluaranTelur = $this->pengeluaran($pencairan, KategoriPengeluaran::BahanBaku, 'Pembelian Telur 20 kg (uji)', 560_000, $tanggalTelur, StatusPersetujuanPengeluaran::Disetujui, $koperasi->getKey());
+        $telur = $this->pembelian($bahan['Telur'], $koperasi, ['jumlah' => 20, 'harga' => 28000, 'tanggal' => $tanggalTelur, 'status' => StatusPembelianBahan::Terverifikasi]);
+        $pengeluaranTelur = $this->pengeluaran($pencairan, ['kategori' => KategoriPengeluaran::BahanBaku, 'uraian' => 'Pembelian Telur 20 kg (uji)', 'nominal' => 560_000, 'tanggal' => $tanggalTelur, 'status' => StatusPersetujuanPengeluaran::Disetujui, 'pemasokId' => $koperasi->getKey()]);
         $pengeluaranTelur->forceFill(['pembelian_bahan_id' => $telur->getKey()]);
         $telur->forceFill(['pengeluaran_id' => $pengeluaranTelur->getKey()]);
 
@@ -704,7 +706,7 @@ final class PengisiDataUji
         }
 
         // Pengeluaran menunggu keputusan investor, dengan riwayat pengajuan. Tanpa foto nota.
-        $menunggu = $this->pengeluaran($pencairan, KategoriPengeluaran::Energi, 'Isi ulang gas elpiji (uji)', 750_000, $this->hari->toDateString(), StatusPersetujuanPengeluaran::Diajukan, null);
+        $menunggu = $this->pengeluaran($pencairan, ['kategori' => KategoriPengeluaran::Energi, 'uraian' => 'Isi ulang gas elpiji (uji)', 'nominal' => 750_000, 'tanggal' => $this->hari->toDateString(), 'status' => StatusPersetujuanPengeluaran::Diajukan, 'pemasokId' => null]);
         $this->simpan(PersetujuanPengeluaran::class, [
             'pengeluaran_id' => $menunggu->getKey(),
             'nomor' => 1,
@@ -718,8 +720,9 @@ final class PengisiDataUji
         ]);
     }
 
-    private function pengeluaran(PencairanDana $pencairan, KategoriPengeluaran $kategori, string $uraian, int $nominal, string $tanggal, StatusPersetujuanPengeluaran $status, ?int $pemasokId): Pengeluaran
+    private function pengeluaran(PencairanDana $pencairan, array $data): Pengeluaran
     {
+        ['kategori' => $kategori, 'uraian' => $uraian, 'nominal' => $nominal, 'tanggal' => $tanggal, 'status' => $status, 'pemasokId' => $pemasokId] = $data;
         /** @var Pengeluaran */
         return $this->simpan(Pengeluaran::class, [
             'pencairan_dana_id' => $pencairan->getKey(),
@@ -736,8 +739,9 @@ final class PengisiDataUji
         ]);
     }
 
-    private function pembelian(BahanBaku $bahan, Pemasok $pemasok, int $jumlah, int $harga, string $tanggal, StatusPembelianBahan $status): PembelianBahan
+    private function pembelian(BahanBaku $bahan, Pemasok $pemasok, array $data): PembelianBahan
     {
+        ['jumlah' => $jumlah, 'harga' => $harga, 'tanggal' => $tanggal, 'status' => $status] = $data;
         $verifikasi = $status === StatusPembelianBahan::Diajukan;
 
         /** @var PembelianBahan */

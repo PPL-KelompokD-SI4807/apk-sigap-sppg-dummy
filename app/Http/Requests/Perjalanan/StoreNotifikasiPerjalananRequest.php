@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Perjalanan;
 
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\JadwalDistribusi;
 use App\Models\NotifikasiPerjalanan;
 use App\Services\Perjalanan\TripNotificationService;
@@ -12,6 +13,8 @@ use Illuminate\Validation\Rule;
 /** Aturan dipakai POST /notifikasi-perjalanan, POST /notifikasi-perjalanan/pratinjau, dan dry-run draf AI. */
 class StoreNotifikasiPerjalananRequest extends FormRequest
 {
+    use HasAiDraftId;
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', NotifikasiPerjalanan::class) ?? false;
@@ -41,7 +44,7 @@ class StoreNotifikasiPerjalananRequest extends FormRequest
             ],
             'waktu_berangkat' => ['nullable', 'date', 'before_or_equal:+30 minutes'],
             'estimasi_menit' => ['nullable', 'integer', 'min:1', 'max:'.config('operasional.perjalanan.durasi_maksimum_menit', 720)],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 

@@ -4,17 +4,9 @@ namespace Tests\Feature\Master;
 
 use App\Enums\RelawanUnit;
 use App\Enums\Role;
-use App\Models\TitikLayanan;
 
 class TitikLayananAksesTest extends MasterApiTestCase
 {
-    private function titik(int $sppgId, array $attrs = []): TitikLayanan
-    {
-        $this->forgetActor();
-
-        return TitikLayanan::factory()->create(['sppg_id' => $sppgId] + $attrs);
-    }
-
     public function test_investor_tidak_punya_akses_sama_sekali(): void
     {
         $titik = $this->titik($this->sppgA);

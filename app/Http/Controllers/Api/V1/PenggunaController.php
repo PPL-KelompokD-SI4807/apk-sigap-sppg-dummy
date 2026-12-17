@@ -10,7 +10,9 @@ use App\Http\Requests\Pengguna\UpdatePenggunaRequest;
 use App\Http\Resources\Pengguna\PenggunaResource;
 use App\Models\User;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Users\UserAccountService;
+use App\Support\PenghapusanDraf;
 use App\Support\Rbac;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -59,7 +61,7 @@ class PenggunaController extends ApiController
     {
         $user = DB::transaction(function () use ($request, $confirmer): User {
             $user = $this->accounts->create($request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'pengguna');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'pengguna']));
 
             return $user;
         });
@@ -71,7 +73,7 @@ class PenggunaController extends ApiController
     {
         DB::transaction(function () use ($request, $user, $confirmer): void {
             $this->accounts->update($request->user(), $user, $request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'pengguna', $user->getKey());
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'pengguna', 'targetId' => $user->getKey()]));
         });
 
         return new PenggunaResource($user->refresh()->load('sppg'));
@@ -81,7 +83,7 @@ class PenggunaController extends ApiController
     {
         $this->authorize('delete', $user);
 
-        $this->hapusDenganDraf($request, 'pengguna', (int) $user->getKey(), fn () => $this->accounts->delete($request->user(), $user));
+        $this->hapusDenganDraf($request, new PenghapusanDraf('pengguna', (int) $user->getKey()), fn () => $this->accounts->delete($request->user(), $user));
 
         return response()->noContent();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Mutu;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Http\Resources\LampiranResource;
 use App\Models\PemeriksaanMutu;
 use App\Support\LampiranTersembunyi;
@@ -11,6 +12,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin PemeriksaanMutu */
 class PemeriksaanMutuResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -20,21 +23,33 @@ class PemeriksaanMutuResource extends JsonResource
         $lampiranTersembunyi = LampiranTersembunyi::untuk($request->user(), 'mutu');
 
         return [
-            'id' => $m->id,
-            'sppg_id' => $m->sppg_id,
+            ...$this->identitasSppg($m),
             'jadwal_produksi_id' => $m->jadwal_produksi_id,
-            'jadwal' => $this->whenLoaded('jadwalProduksi', fn () => $jadwal === null ? null : [
-                'id' => $jadwal->id,
-                'tanggal_produksi' => $jadwal->tanggal_produksi?->toDateString(),
-                'status' => $jadwal->status?->value,
-                'menu' => $jadwal->relationLoaded('menu') && $jadwal->menu !== null
-                    ? ['id' => $jadwal->menu->id, 'nama_menu' => $jadwal->menu->nama_menu]
-                    : null,
-            ]),
+            'jadwal' => $this->whenLoaded('jadwalProduksi', fn () => $this->ringkasanJadwalProduksi($jadwal)),
             'pemeriksa_id' => $m->pemeriksa_id,
             'pemeriksa' => $this->whenLoaded('pemeriksa', fn () => $m->pemeriksa?->name),
             'waktu_pemeriksaan' => $m->waktu_pemeriksaan?->toIso8601String(),
             'suhu_makanan_c' => $m->suhu_makanan_c === null ? null : (float) $m->suhu_makanan_c,
+            ...$this->checklist($m),
+            // R06a-S-05: foto pemeriksaan mutu disembunyikan dari investor; data mutu tetap terlihat.
+            'lampiran' => $lampiranTersembunyi ? [] : LampiranResource::collection($this->whenLoaded('lampirans', fn () => $m->lampirans, [])),
+            'lampiran_disembunyikan' => $lampiranTersembunyi,
+            'catatan_koreksi' => $m->catatan_koreksi,
+            'dikoreksi_pada' => $m->dikoreksi_pada?->toIso8601String(),
+            'dikoreksi_oleh' => $m->dikoreksi_oleh,
+            'memengaruhi_distribusi' => $this->when(
+                array_key_exists('memengaruhi_distribusi', $m->getAttributes()),
+                fn () => (bool) $m->getAttribute('memengaruhi_distribusi'),
+            ),
+            'versi' => (int) $m->versi,
+            ...$this->capWaktu($m),
+        ];
+    }
+
+    /** Checklist organoleptik dan hasil pemeriksaan. */
+    private function checklist(PemeriksaanMutu $m): array
+    {
+        return [
             'kebersihan_dapur' => $m->kebersihan_dapur,
             'kebersihan_petugas' => $m->kebersihan_petugas,
             'rasa_baik' => $m->rasa_baik,
@@ -47,19 +62,6 @@ class PemeriksaanMutuResource extends JsonResource
             'hasil' => $m->hasil?->value,
             'hasil_label' => $m->hasil?->label(),
             'tindakan_korektif' => $m->tindakan_korektif,
-            // R06a-S-05: foto pemeriksaan mutu disembunyikan dari investor; data mutu tetap terlihat.
-            'lampiran' => $lampiranTersembunyi ? [] : LampiranResource::collection($this->whenLoaded('lampirans', fn () => $m->lampirans, [])),
-            'lampiran_disembunyikan' => $lampiranTersembunyi,
-            'catatan_koreksi' => $m->catatan_koreksi,
-            'dikoreksi_pada' => $m->dikoreksi_pada?->toIso8601String(),
-            'dikoreksi_oleh' => $m->dikoreksi_oleh,
-            'memengaruhi_distribusi' => $this->when(
-                array_key_exists('memengaruhi_distribusi', $m->getAttributes()),
-                fn () => (bool) $m->getAttribute('memengaruhi_distribusi'),
-            ),
-            'versi' => (int) $m->versi,
-            'created_at' => $m->created_at?->toIso8601String(),
-            'updated_at' => $m->updated_at?->toIso8601String(),
         ];
     }
 }

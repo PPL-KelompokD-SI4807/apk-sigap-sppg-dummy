@@ -48,7 +48,7 @@ final class KeuanganWidgets
                 $pencairan[(int) $r->sppg_id] = ['nominal' => $this->rupiah($r->nominal), 'jumlah' => (int) $r->jumlah];
             }
 
-            foreach ($this->c->antara($this->c->tabel('pengeluarans'), 'pengeluarans.tanggal', $this->c->awalBulan(), $this->c->akhirBulan())
+            foreach ($this->c->antara($this->c->tabel('pengeluarans'), 'pengeluarans.tanggal', [$this->c->awalBulan(), $this->c->akhirBulan()])
                 ->selectRaw('pengeluarans.sppg_id as sppg_id, pengeluarans.kategori as kategori, pengeluarans.status_persetujuan as status, COUNT(*) as jumlah, SUM(pengeluarans.nominal) as nominal')
                 ->groupBy('pengeluarans.sppg_id', 'pengeluarans.kategori', 'pengeluarans.status_persetujuan')->get() as $r) {
                 $sppg = (int) $r->sppg_id;
@@ -260,7 +260,7 @@ final class KeuanganWidgets
     {
         $morph = (new Pengeluaran)->getMorphClass();
 
-        $r = $this->c->antara($this->c->tabel('pengeluarans'), 'pengeluarans.tanggal', $this->c->awalBulan(), $this->c->akhirBulan())
+        $r = $this->c->antara($this->c->tabel('pengeluarans'), 'pengeluarans.tanggal', [$this->c->awalBulan(), $this->c->akhirBulan()])
             ->whereIn('pengeluarans.status_persetujuan', [StatusPersetujuanPengeluaran::Diajukan->value, StatusPersetujuanPengeluaran::Disetujui->value])
             ->where(fn ($q) => $q->whereNull('pengeluarans.nota_path')->orWhere('pengeluarans.nota_path', ''))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('lampirans')
@@ -291,12 +291,12 @@ final class KeuanganWidgets
             $pencairan = [];
             $pengeluaran = [];
 
-            foreach ($this->c->antara($this->c->tabel('pencairan_danas'), 'pencairan_danas.tanggal_cair', $this->c->mulaiTren(), $this->c->hari())
+            foreach ($this->c->antara($this->c->tabel('pencairan_danas'), 'pencairan_danas.tanggal_cair', [$this->c->mulaiTren(), $this->c->hari()])
                 ->selectRaw('DATE(pencairan_danas.tanggal_cair) as hari, SUM(pencairan_danas.nominal) as nominal')->groupBy('hari')->get() as $r) {
                 $pencairan[$this->hari($r->hari)] = $this->rupiah($r->nominal);
             }
 
-            foreach ($this->c->antara($this->c->tabel('pengeluarans'), 'pengeluarans.tanggal', $this->c->mulaiTren(), $this->c->hari())
+            foreach ($this->c->antara($this->c->tabel('pengeluarans'), 'pengeluarans.tanggal', [$this->c->mulaiTren(), $this->c->hari()])
                 ->where('pengeluarans.status_persetujuan', StatusPersetujuanPengeluaran::Disetujui->value)
                 ->selectRaw('DATE(pengeluarans.tanggal) as hari, SUM(pengeluarans.nominal) as nominal')->groupBy('hari')->get() as $r) {
                 $pengeluaran[$this->hari($r->hari)] = $this->rupiah($r->nominal);

@@ -7,7 +7,7 @@ use Illuminate\Foundation\Events\Dispatchable;
 /** Bahan baku (stok > 0) kedaluwarsa dalam N hari atau sudah lewat (sekali per bahan+tanggal per hari). */
 class BahanAkanKedaluwarsa
 {
-    use Dispatchable;
+    use Dispatchable, IsiMuatanEvent;
 
     public readonly int $sppgId;
 
@@ -28,12 +28,6 @@ class BahanAkanKedaluwarsa
      */
     public function __construct(array $data)
     {
-        $this->sppgId = $data['sppgId'];
-        $this->bahanBakuId = $data['bahanBakuId'];
-        $this->nama = $data['nama'];
-        $this->satuan = $data['satuan'];
-        $this->stok = $data['stok'];
-        $this->tanggalKedaluwarsa = $data['tanggalKedaluwarsa'];
-        $this->sisaHari = $data['sisaHari'];
+        $this->isiMuatan($data);
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature\Master;
 
 use App\Enums\RelawanUnit;
 use App\Enums\Role;
+use App\Models\TitikLayanan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\CreatesSppg;
@@ -49,6 +50,14 @@ abstract class MasterApiTestCase extends TestCase
         $this->akuntanA = $this->userOf(Role::Akuntan, $this->sppgA);
         $this->stafGudangA = $this->userOf(Role::StafGudang, $this->sppgA);
         $this->relawanA = $this->userOf(Role::Relawan, $this->sppgA, RelawanUnit::Dapur);
+    }
+
+    /** Titik layanan fixture di SPPG tertentu (tanpa pengguna login agar sppg_id tidak dipaksa scope). */
+    protected function titik(int $sppgId, array $attrs = []): TitikLayanan
+    {
+        $this->forgetActor();
+
+        return TitikLayanan::factory()->create(['sppg_id' => $sppgId] + $attrs);
     }
 
     protected function userOf(Role $role, int $sppgId, ?RelawanUnit $unit = null): User

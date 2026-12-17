@@ -10,7 +10,9 @@ use App\Http\Resources\PenerimaManfaat\PenerimaManfaatResource;
 use App\Models\PenerimaManfaat;
 use App\Models\TitikLayanan;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\PenerimaManfaat\AgregatPenerimaService;
+use App\Support\PenghapusanDraf;
 use App\Support\Rbac;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -95,7 +97,7 @@ class PenerimaManfaatController extends ApiController
             // sppg_id selalu mengikuti titik layanan (bukan body); BelongsToSppg tetap memaksa untuk non-admin.
             $record->sppg_id = $titik->sppg_id;
             $record->save();
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'penerima-manfaat');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'penerima-manfaat']));
 
             return $record;
         });
@@ -115,7 +117,7 @@ class PenerimaManfaatController extends ApiController
             }
 
             $penerimaManfaat->save();
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'penerima-manfaat', $penerimaManfaat->getKey());
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'penerima-manfaat', 'targetId' => $penerimaManfaat->getKey()]));
         });
 
         return new PenerimaManfaatResource($penerimaManfaat->refresh()->load('titikLayanan'));
@@ -125,7 +127,7 @@ class PenerimaManfaatController extends ApiController
     {
         $this->authorize('delete', $penerimaManfaat);
 
-        $this->hapusDenganDraf($request, 'penerima-manfaat', (int) $penerimaManfaat->getKey(), fn () => $penerimaManfaat->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf('penerima-manfaat', (int) $penerimaManfaat->getKey()), fn () => $penerimaManfaat->delete());
 
         return response()->noContent();
     }

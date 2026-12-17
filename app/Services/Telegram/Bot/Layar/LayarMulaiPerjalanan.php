@@ -59,11 +59,11 @@ final class LayarMulaiPerjalanan extends LayarModulDasar implements LayarAksi
     {
         $data = $this->tulis->daftarBerangkat($user, (int) $sppgId, $konteks);
 
-        return $this->susun($user, $sppgId, $konteks, [
+        return $this->susun($konteks->untuk($user, $sppgId), [
             'Jadwal distribusi hari ini:',
             ...$data['isi'],
             '',
             'Tekan tombol tujuan untuk melihat estimasi tiba dan penerima notifikasi sebelum berangkat.',
-        ], barisTombol: $data['tombol']);
+        ], OpsiSusunLayar::denganTombol($data['tombol']));
     }
 }

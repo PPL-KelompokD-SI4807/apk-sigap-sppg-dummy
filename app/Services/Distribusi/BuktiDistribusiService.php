@@ -16,7 +16,9 @@ use App\Models\Scopes\SppgScope;
 use App\Models\User;
 use App\Services\Perjalanan\TripNotificationService;
 use App\Services\Storage\GambarSiap;
+use App\Services\Storage\KlasifikasiLampiran;
 use App\Services\Storage\SecureUploadService;
+use App\Services\Storage\TujuanLampiran;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -306,7 +308,7 @@ class BuktiDistribusiService
 
         foreach ($kolom as $field => $col) {
             if (isset($gambar[$field])) {
-                $lampiran = $this->unggahan->simpan($gambar[$field], $bukti, self::MODUL, $pengunggah, $field);
+                $lampiran = $this->unggahan->simpan($gambar[$field], new TujuanLampiran($bukti, new KlasifikasiLampiran(self::MODUL, $field), $pengunggah));
                 $bukti->{$col} = $lampiran->path;
                 $berubah = true;
             }

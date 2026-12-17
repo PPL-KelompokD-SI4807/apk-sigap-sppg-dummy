@@ -48,15 +48,29 @@ class InitDataValidator
         $fields = $this->parse($initData);
         $hash = $fields['hash'] ?? '';
         unset($fields['hash']);
+        $this->pastikanTandaTangan($fields, $hash);
 
+        $authDate = $this->authDateTervalidasi($fields, $now ?? time());
+        $user = self::userTervalidasi($fields);
+
+        return ['user' => $user, 'auth_date' => $authDate, 'fields' => $fields];
+    }
+
+    /** @param array<string, string> $fields */
+    private function pastikanTandaTangan(array $fields, mixed $hash): void
+    {
         if (! is_string($hash) || preg_match('/^[a-f0-9]{64}$/', $hash) !== 1) {
             throw new InvalidInitDataException('Tanda tangan initData tidak valid.');
         }
 
-        if (! hash_equals(self::sign($fields, $this->botToken), $hash)) {
+        if (! hash_equals(self::sign($fields, (string) $this->botToken), $hash)) {
             throw new InvalidInitDataException('Tanda tangan initData tidak valid.');
         }
+    }
 
+    /** @param array<string, string> $fields */
+    private function authDateTervalidasi(array $fields, int $now): int
+    {
         $authDate = $fields['auth_date'] ?? '';
 
         if (preg_match('/^\d{1,12}$/', $authDate) !== 1) {
@@ -64,7 +78,6 @@ class InitDataValidator
         }
 
         $authDate = (int) $authDate;
-        $now ??= time();
 
         if ($authDate > $now + $this->futureSkew) {
             throw new InvalidInitDataException('Waktu initData tidak valid.');
@@ -74,13 +87,22 @@ class InitDataValidator
             throw new InvalidInitDataException('initData kedaluwarsa. Tutup lalu buka ulang Mini App.');
         }
 
+        return $authDate;
+    }
+
+    /**
+     * @param  array<string, string>  $fields
+     * @return array<string, mixed>
+     */
+    private static function userTervalidasi(array $fields): array
+    {
         $user = json_decode($fields['user'] ?? '', true, 8);
 
         if (! is_array($user) || ! isset($user['id']) || ! is_int($user['id']) || $user['id'] <= 0) {
             throw new InvalidInitDataException('Data pengguna Telegram tidak valid.');
         }
 
-        return ['user' => $user, 'auth_date' => $authDate, 'fields' => $fields];
+        return $user;
     }
 
     /**

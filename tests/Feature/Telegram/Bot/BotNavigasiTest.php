@@ -48,8 +48,8 @@ class BotNavigasiTest extends BotTestCase
             new LayarUji('pg', 'pengguna'),
             new LayarUji('pr', 'pengguna', LayarBaca::HAK_BACA_MILIK_SENDIRI),
             new LayarUji('pm', 'penerima-manfaat', LayarBaca::HAK_AGREGAT),
-            new LayarUji('rk', 'rekap-harian', jeda: 3),
-            new LayarUji('tl', 'titik-layanan', izinkan: fn (User $u) => $u->role !== Role::KepalaSppg),
+            (new LayarUji('rk', 'rekap-harian'))->denganJeda(3),
+            (new LayarUji('tl', 'titik-layanan'))->denganIzin(fn (User $u) => $u->role !== Role::KepalaSppg),
             ...$tambahan,
         ]));
     }
@@ -330,7 +330,7 @@ class BotNavigasiTest extends BotTestCase
     public function test_admin_tidak_dapat_menulis_atau_menerbitkan_tombol_aksi_dari_layar_baca(): void
     {
         $this->sesiPenuh($this->admin);
-        $this->pasangLayar([new LayarUji('jh', 'keuangan', efek: function (User $u, ?int $sppg): void {
+        $this->pasangLayar([(new LayarUji('jh', 'keuangan'))->denganEfek(function (User $u, ?int $sppg): void {
             app(BotAksiService::class)->terbit($u, (int) $u->telegram_id, BotAksi::JENIS_DAFTAR, ['sppg_id' => $sppg]);
             TitikLayanan::factory()->create(['sppg_id' => $sppg]);
         })]);
@@ -415,7 +415,7 @@ class BotNavigasiTest extends BotTestCase
     public function test_galat_render_dijawab_umum_tanpa_detail(): void
     {
         $this->sesiPenuh($this->kepalaA);
-        $this->pasangLayar([new LayarUji('gl', 'keuangan', efek: fn () => throw new LogicException('rahasia-internal'))]);
+        $this->pasangLayar([(new LayarUji('gl', 'keuangan'))->denganEfek(fn () => throw new LogicException('rahasia-internal'))]);
 
         $this->tekan($this->kepalaA, $this->n1($this->kepalaA, 'gl', $this->sppgA));
 

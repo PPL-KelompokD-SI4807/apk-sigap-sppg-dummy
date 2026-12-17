@@ -14,7 +14,9 @@ use App\Services\Ai\Catalog\RecordPresenter;
 use App\Services\Ai\Llm\FakeLlmClient;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmResponse;
+use App\Services\Storage\KlasifikasiLampiran;
 use App\Services\Storage\SecureUploadService;
+use App\Services\Storage\TujuanLampiran;
 use App\Support\LampiranTersembunyi;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
@@ -33,7 +35,7 @@ class InvestorPrivasiTest extends InvestorTestCase
     {
         $this->forgetActor();
 
-        return (int) app(SecureUploadService::class)->unggah($this->fotoJpeg(), $induk, $modul, $this->kepalaA, 'foto')->getKey();
+        return (int) app(SecureUploadService::class)->unggah($this->fotoJpeg(), new TujuanLampiran($induk, new KlasifikasiLampiran($modul, 'foto'), $this->kepalaA))->getKey();
     }
 
     // ---------------------------------------------------------------- S-05 lampiran

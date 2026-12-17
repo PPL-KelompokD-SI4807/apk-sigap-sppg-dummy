@@ -3,6 +3,7 @@
 namespace Tests\Unit\Ai;
 
 use App\Services\Ai\Tools\ArgumentValidator;
+use App\Services\Ai\Tools\PenyaringArgumenTerlindungi;
 use PHPUnit\Framework\TestCase;
 
 class ArgumentValidatorTest extends TestCase
@@ -123,7 +124,7 @@ class ArgumentValidatorTest extends TestCase
 
     public function test_argumen_terlindungi_dibuang_di_semua_level(): void
     {
-        [$clean, $removed] = ArgumentValidator::stripProtected(
+        [$clean, $removed] = PenyaringArgumenTerlindungi::stripProtected(
             ['nama' => 'x', 'SPPG_ID' => 2, 'user_id' => 3, 'items' => [['created_by' => 9, 'x' => 1]]],
             ['sppg_id', 'user_id', 'created_by'],
         );

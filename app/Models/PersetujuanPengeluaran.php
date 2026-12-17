@@ -5,10 +5,10 @@ namespace App\Models;
 use App\Enums\StatusPengajuanPengeluaran;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\KeputusanSekali;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use LogicException;
 
 /**
  * Pengajuan persetujuan pengeluaran ke investor (R-06b-2), snapshot nilai saat diajukan. IMUTABEL:
@@ -18,7 +18,7 @@ use LogicException;
  */
 class PersetujuanPengeluaran extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory;
+    use Auditable, BelongsToSppg, HasFactory, KeputusanSekali;
 
     protected $table = 'persetujuan_pengeluarans';
 
@@ -28,32 +28,12 @@ class PersetujuanPengeluaran extends Model
     /** @var list<string> */
     protected array $auditExclude = ['catatan_keputusan'];
 
-    private const KOLOM_KEPUTUSAN = ['status', 'diputuskan_oleh', 'diputuskan_pada', 'catatan_keputusan', 'updated_at'];
+    /** Enum status untuk trait KeputusanSekali (transisi keputusan sekali, delete ditolak). */
+    protected const STATUS_KEPUTUSAN = StatusPengajuanPengeluaran::class;
 
-    protected static function booted(): void
-    {
-        static::updating(function (self $model): void {
-            $dirty = array_keys($model->getDirty());
+    protected const PESAN_UBAH_DITOLAK = 'Persetujuan pengeluaran tidak boleh diubah selain keputusan pertama.';
 
-            if ($dirty === []) {
-                return;
-            }
-
-            $asal = $model->getOriginal('status');
-            $baru = $model->getAttribute('status');
-            $baru = $baru instanceof StatusPengajuanPengeluaran ? $baru->value : $baru;
-            $asal = $asal instanceof StatusPengajuanPengeluaran ? $asal->value : $asal;
-
-            if ($asal !== StatusPengajuanPengeluaran::Diajukan->value
-                || $baru === StatusPengajuanPengeluaran::Diajukan->value
-                || ! in_array($baru, StatusPengajuanPengeluaran::values(), true)
-                || array_diff($dirty, self::KOLOM_KEPUTUSAN) !== []) {
-                throw new LogicException('Persetujuan pengeluaran tidak boleh diubah selain keputusan pertama.');
-            }
-        });
-
-        static::deleting(fn () => throw new LogicException('Persetujuan pengeluaran tidak boleh dihapus.'));
-    }
+    protected const PESAN_HAPUS_DITOLAK = 'Persetujuan pengeluaran tidak boleh dihapus.';
 
     /** @return array<string, string> */
     protected function casts(): array

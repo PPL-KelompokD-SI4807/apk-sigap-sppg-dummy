@@ -39,12 +39,10 @@ class UpdateBuktiDistribusiRequest extends FormRequest
             $bukti = $this->route('buktiDistribusi');
             $jadwal = $bukti->jadwalDistribusi()->withTrashed()->first();
 
-            $this->periksaPorsi(
-                $validator,
-                $jadwal?->jumlah_porsi,
-                $this->has('porsi_diterima') ? $this->input('porsi_diterima') : $bukti->porsi_diterima,
-                $this->has('catatan_selisih') ? $this->input('catatan_selisih') : $bukti->catatan_selisih,
-            );
+            $this->periksaPorsi($validator, $jadwal?->jumlah_porsi, [
+                'porsi_diterima' => $this->has('porsi_diterima') ? $this->input('porsi_diterima') : $bukti->porsi_diterima,
+                'catatan_selisih' => $this->has('catatan_selisih') ? $this->input('catatan_selisih') : $bukti->catatan_selisih,
+            ]);
         }];
     }
 }

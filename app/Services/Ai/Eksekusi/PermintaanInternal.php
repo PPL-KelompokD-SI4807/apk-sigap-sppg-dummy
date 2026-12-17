@@ -34,11 +34,15 @@ class PermintaanInternal
     public function __construct(private readonly Application $app) {}
 
     /**
-     * @param  array<string, mixed>  $body
-     * @param  array<string, string>  $header
+     * @param  array{metode: string, uri: string, body?: array<string, mixed>, header?: array<string, string>}  $permintaan
      */
-    public function kirim(User $pengguna, PersonalAccessToken $sesi, string $metode, string $uri, array $body = [], array $header = []): ResponsInternal
+    public function kirim(User $pengguna, PersonalAccessToken $sesi, array $permintaan): ResponsInternal
     {
+        $metode = $permintaan['metode'];
+        $uri = $permintaan['uri'];
+        $body = $permintaan['body'] ?? [];
+        $header = $permintaan['header'] ?? [];
+
         $auth = $this->app->make('auth');
         $guardAsal = (string) config('auth.defaults.guard');
         $permintaanAsal = $this->app->bound('request') ? $this->app->make('request') : null;

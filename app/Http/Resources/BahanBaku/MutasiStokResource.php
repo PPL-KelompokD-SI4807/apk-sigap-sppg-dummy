@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\BahanBaku;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\MutasiStok;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -9,6 +10,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin MutasiStok */
 class MutasiStokResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -26,10 +29,7 @@ class MutasiStokResource extends JsonResource
             'tanggal_kedaluwarsa' => $m->tanggal_kedaluwarsa?->toDateString(),
             'jadwal_produksi_id' => $m->jadwal_produksi_id,
             'pemasok_id' => $m->pemasok_id,
-            'pemasok' => $this->whenLoaded('pemasok', fn () => $m->pemasok === null ? null : [
-                'id' => $m->pemasok->id,
-                'nama' => $m->pemasok->nama,
-            ]),
+            'pemasok' => $this->whenLoaded('pemasok', fn () => $this->referensiNama($m->pemasok)),
             'dicatat_oleh' => $m->dicatat_oleh,
             'pencatat' => $this->whenLoaded('pencatat', fn () => $m->pencatat?->name),
             'catatan' => $m->catatan,

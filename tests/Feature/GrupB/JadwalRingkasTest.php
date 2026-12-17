@@ -13,7 +13,7 @@ class JadwalRingkasTest extends GrupBTestCase
 {
     private const URL = '/api/v1/jadwal/produksi-ringkas';
 
-    private function jadwal(array $attrs = [], ?int $sppgId = null): JadwalProduksi
+    private function jadwalRingkas(array $attrs = [], ?int $sppgId = null): JadwalProduksi
     {
         $sppgId ??= $this->sppgA->id;
 
@@ -27,7 +27,7 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_relawan_distribusi_bisa_melihat_ringkasan_padahal_tidak_boleh_baca_jadwal_produksi_penuh(): void
     {
-        $j = $this->jadwal();
+        $j = $this->jadwalRingkas();
         $this->login(Role::Relawan, null, RelawanUnit::Distribusi);
 
         $this->getJson('/api/v1/jadwal')->assertForbidden();
@@ -41,7 +41,7 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_hanya_kolom_ringkas_tanpa_data_sensitif(): void
     {
-        $this->jadwal(['catatan' => 'rahasia internal']);
+        $this->jadwalRingkas(['catatan' => 'rahasia internal']);
         $this->login(Role::Relawan, null, RelawanUnit::Distribusi);
 
         $respons = $this->getJson(self::URL)->assertOk();
@@ -54,9 +54,9 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_rentang_from_to_dipakai_untuk_pilihan_batch_keluhan_dan_dibatasi(): void
     {
-        $lama = $this->jadwal(['tanggal_produksi' => now()->subDays(10)->toDateString()]);
-        $this->jadwal(['tanggal_produksi' => now()->subDays(40)->toDateString()]);
-        $hariIni = $this->jadwal();
+        $lama = $this->jadwalRingkas(['tanggal_produksi' => now()->subDays(10)->toDateString()]);
+        $this->jadwalRingkas(['tanggal_produksi' => now()->subDays(40)->toDateString()]);
+        $hariIni = $this->jadwalRingkas();
         $this->login(Role::Relawan, null, RelawanUnit::Distribusi);
 
         $ids = collect($this->getJson(self::URL.'?from='.now()->subDays(14)->toDateString().'&to='.now()->toDateString())->assertOk()->json('data'))->pluck('id')->all();
@@ -80,8 +80,8 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_jalur_from_to_tidak_membocorkan_sppg_lain_dan_param_sppg_id_diabaikan_non_admin(): void
     {
-        $milikA = $this->jadwal(['tanggal_produksi' => now()->subDays(3)->toDateString()]);
-        $milikB = $this->jadwal(['tanggal_produksi' => now()->subDays(3)->toDateString()], $this->sppgB->id);
+        $milikA = $this->jadwalRingkas(['tanggal_produksi' => now()->subDays(3)->toDateString()]);
+        $milikB = $this->jadwalRingkas(['tanggal_produksi' => now()->subDays(3)->toDateString()], $this->sppgB->id);
         $rentang = '?from='.now()->subDays(14)->toDateString().'&to='.now()->toDateString();
 
         foreach ([[Role::Relawan, RelawanUnit::Distribusi], [Role::KepalaSppg, null]] as [$role, $unit]) {
@@ -100,7 +100,7 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_peran_di_luar_hak_baca_jadwal_ditolak_403_termasuk_investor(): void
     {
-        $this->jadwal();
+        $this->jadwalRingkas();
 
         foreach ([Role::Akuntan, Role::Investor] as $role) {
             $user = $this->user($role);
@@ -111,7 +111,7 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_peran_dengan_hak_baca_jadwal_boleh_dan_tanpa_hak_ditolak(): void
     {
-        $this->jadwal();
+        $this->jadwalRingkas();
 
         foreach ([[Role::KepalaSppg, null], [Role::AhliGizi, null], [Role::StafGudang, null], [Role::Relawan, RelawanUnit::Dapur]] as [$role, $unit]) {
             $this->login($role, null, $unit);
@@ -140,9 +140,9 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_dibatasi_sppg_dan_tanggal(): void
     {
-        $this->jadwal();
-        $this->jadwal(['tanggal_produksi' => now()->addDays(2)->toDateString()]);
-        $lain = $this->jadwal([], $this->sppgB->id);
+        $this->jadwalRingkas();
+        $this->jadwalRingkas(['tanggal_produksi' => now()->addDays(2)->toDateString()]);
+        $lain = $this->jadwalRingkas([], $this->sppgB->id);
         $this->login(Role::Relawan, null, RelawanUnit::Distribusi);
 
         $ids = collect($this->getJson(self::URL)->assertOk()->json('data'))->pluck('id');
@@ -156,8 +156,8 @@ class JadwalRingkasTest extends GrupBTestCase
 
     public function test_sppg_lain_tidak_bocor_dan_param_sppg_id_diabaikan_non_admin(): void
     {
-        $this->jadwal();
-        $lain = $this->jadwal([], $this->sppgB->id);
+        $this->jadwalRingkas();
+        $lain = $this->jadwalRingkas([], $this->sppgB->id);
         $this->login(Role::KepalaSppg, $this->sppgA);
 
         $ids = collect($this->getJson(self::URL.'?sppg_id='.$this->sppgB->id)->assertOk()->json('data'))->pluck('id');

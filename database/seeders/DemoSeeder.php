@@ -172,7 +172,10 @@ class DemoSeeder extends Seeder
         $menus = $this->buatMenu($sppg, $bahan);
         $this->buatHargaDanPengajuan($sppg, $pemasoks, $bahan, $users);
         [$armadas, $pengemudis] = $this->buatArmada($sppg);
-        $this->buatOperasional($sppg, $p, $users, $titik, $menus, $armadas, $pengemudis);
+        $this->buatOperasional([
+            'sppg' => $sppg, 'profil' => $p, 'users' => $users, 'titik' => $titik,
+            'menus' => $menus, 'armadas' => $armadas, 'pengemudis' => $pengemudis,
+        ]);
         $this->buatKeuangan($sppg, $p['pencairan'], $users['akuntan'], $pemasoks);
         $this->buatPembelianDanPersetujuan($sppg, $users, $bahan);
     }
@@ -301,43 +304,58 @@ class DemoSeeder extends Seeder
         ];
 
         $bahan = [];
-        foreach ($daftar as $nama => [$kategori, $satuan, $masuk, $keluar, $min, $idx, $hari]) {
-            $b = BahanBaku::factory()->create([
-                'sppg_id' => $sppg->id,
-                'pemasok_id' => $pemasoks[$idx]->id,
-                'nama' => $nama,
-                'kode' => 'BB-'.$sppg->id.'-'.strtoupper(substr(md5($nama), 0, 4)),
-                'kategori' => $kategori,
-                'satuan' => $satuan,
-                'stok' => 0,
-                'stok_minimum' => $min,
-                'kedaluwarsa_terdekat' => now()->addDays($hari)->toDateString(),
-            ]);
-
-            MutasiStok::factory()->masuk()->create([
-                'sppg_id' => $sppg->id,
-                'bahan_baku_id' => $b->id,
-                'pemasok_id' => $pemasoks[$idx]->id,
-                'dicatat_oleh' => $stafGudang->id,
-                'jumlah' => $masuk,
-                'tanggal_mutasi' => now()->subDays(5)->toDateString(),
-                'tanggal_kedaluwarsa' => now()->addDays($hari)->toDateString(),
-            ]);
-            MutasiStok::factory()->keluar()->create([
-                'sppg_id' => $sppg->id,
-                'bahan_baku_id' => $b->id,
-                'dicatat_oleh' => $stafGudang->id,
-                'jumlah' => $keluar,
-                'tanggal_mutasi' => now()->subDays(2)->toDateString(),
-                'catatan' => 'Pemakaian dapur',
-            ]);
-
-            // Stok = saldo mutasi (masuk - keluar), sesuai aturan StockService.
-            $b->forceFill(['stok' => $masuk - $keluar])->save();
-            $bahan[$nama] = $b;
+        foreach ($daftar as $nama => $rincian) {
+            $bahan[$nama] = $this->buatSatuBahan($sppg, $pemasoks, $stafGudang, $nama, $rincian);
         }
 
         return $bahan;
+    }
+
+    /**
+     * Satu bahan baku beserta mutasi masuk/keluarnya; stok akhir = saldo mutasi.
+     *
+     * @param  list<Pemasok>  $pemasoks
+     * @param  array{0: KategoriBahan, 1: string, 2: int, 3: int, 4: int, 5: int, 6: int}  $rincian
+     *         [kategori, satuan, masuk, keluar, minimum, indeks pemasok, hari kedaluwarsa]
+     */
+    private function buatSatuBahan(Sppg $sppg, array $pemasoks, User $stafGudang, string $nama, array $rincian): BahanBaku
+    {
+        [$kategori, $satuan, $masuk, $keluar, $min, $idx, $hari] = $rincian;
+
+        $b = BahanBaku::factory()->create([
+            'sppg_id' => $sppg->id,
+            'pemasok_id' => $pemasoks[$idx]->id,
+            'nama' => $nama,
+            'kode' => 'BB-'.$sppg->id.'-'.strtoupper(substr(md5($nama), 0, 4)),
+            'kategori' => $kategori,
+            'satuan' => $satuan,
+            'stok' => 0,
+            'stok_minimum' => $min,
+            'kedaluwarsa_terdekat' => now()->addDays($hari)->toDateString(),
+        ]);
+
+        MutasiStok::factory()->masuk()->create([
+            'sppg_id' => $sppg->id,
+            'bahan_baku_id' => $b->id,
+            'pemasok_id' => $pemasoks[$idx]->id,
+            'dicatat_oleh' => $stafGudang->id,
+            'jumlah' => $masuk,
+            'tanggal_mutasi' => now()->subDays(5)->toDateString(),
+            'tanggal_kedaluwarsa' => now()->addDays($hari)->toDateString(),
+        ]);
+        MutasiStok::factory()->keluar()->create([
+            'sppg_id' => $sppg->id,
+            'bahan_baku_id' => $b->id,
+            'dicatat_oleh' => $stafGudang->id,
+            'jumlah' => $keluar,
+            'tanggal_mutasi' => now()->subDays(2)->toDateString(),
+            'catatan' => 'Pemakaian dapur',
+        ]);
+
+        // Stok = saldo mutasi (masuk - keluar), sesuai aturan StockService.
+        $b->forceFill(['stok' => $masuk - $keluar])->save();
+
+        return $b;
     }
 
     private function buatStandarGizi(Sppg $sppg): void
@@ -367,19 +385,19 @@ class DemoSeeder extends Seeder
      */
     private function buatMenu(Sppg $sppg, array $bahan): array
     {
-        // [nama, gizi (energi, protein, lemak, karbo, serat), komposisi nama bahan => gram/porsi]
+        // [nama, gizi per porsi, komposisi nama bahan => gram/porsi]
         $daftar = [
-            ['Nasi, Ayam Goreng, Tumis Bayam, Pisang', [640, 24, 19, 92, 9], ['Beras' => 90, 'Ayam' => 60, 'Bayam' => 40, 'Pisang' => 50, 'Minyak Goreng' => 8]],
-            ['Nasi, Ikan Lele Goreng, Sup Wortel, Tempe', [610, 26, 18, 88, 8], ['Beras' => 90, 'Ikan Lele' => 60, 'Wortel' => 45, 'Tempe' => 30, 'Minyak Goreng' => 8]],
-            ['Nasi, Telur Balado, Capcay, Tahu', [600, 22, 20, 90, 10], ['Beras' => 90, 'Telur' => 55, 'Wortel' => 30, 'Bayam' => 30, 'Tahu' => 40]],
-            ['Nasi, Ayam Kecap, Orek Tempe, Pisang', [650, 25, 20, 94, 8], ['Beras' => 90, 'Ayam' => 60, 'Tempe' => 35, 'Pisang' => 50]],
+            ['Nasi, Ayam Goreng, Tumis Bayam, Pisang', ['energi' => 640, 'protein' => 24, 'lemak' => 19, 'karbo' => 92, 'serat' => 9], ['Beras' => 90, 'Ayam' => 60, 'Bayam' => 40, 'Pisang' => 50, 'Minyak Goreng' => 8]],
+            ['Nasi, Ikan Lele Goreng, Sup Wortel, Tempe', ['energi' => 610, 'protein' => 26, 'lemak' => 18, 'karbo' => 88, 'serat' => 8], ['Beras' => 90, 'Ikan Lele' => 60, 'Wortel' => 45, 'Tempe' => 30, 'Minyak Goreng' => 8]],
+            ['Nasi, Telur Balado, Capcay, Tahu', ['energi' => 600, 'protein' => 22, 'lemak' => 20, 'karbo' => 90, 'serat' => 10], ['Beras' => 90, 'Telur' => 55, 'Wortel' => 30, 'Bayam' => 30, 'Tahu' => 40]],
+            ['Nasi, Ayam Kecap, Orek Tempe, Pisang', ['energi' => 650, 'protein' => 25, 'lemak' => 20, 'karbo' => 94, 'serat' => 8], ['Beras' => 90, 'Ayam' => 60, 'Tempe' => 35, 'Pisang' => 50]],
             // Sengaja di luar rentang standar (energi rendah) untuk menampilkan peringatan gizi.
-            ['Nasi, Tahu Kukus, Lalapan', [480, 14, 9, 80, 5], ['Beras' => 80, 'Tahu' => 50, 'Bayam' => 30]],
+            ['Nasi, Tahu Kukus, Lalapan', ['energi' => 480, 'protein' => 14, 'lemak' => 9, 'karbo' => 80, 'serat' => 5], ['Beras' => 80, 'Tahu' => 50, 'Bayam' => 30]],
         ];
 
         $menus = [];
         foreach ($daftar as $i => [$nama, $gizi, $komposisi]) {
-            $menu = Menu::factory()->gizi(...$gizi)->create([
+            $menu = Menu::factory()->gizi($gizi)->create([
                 'sppg_id' => $sppg->id,
                 'nama_menu' => $nama,
                 'kelompok_sasaran' => KelompokSasaran::Siswa,
@@ -435,30 +453,7 @@ class DemoSeeder extends Seeder
             ]);
         }
 
-        $menu = Menu::factory()->gizi(630, 23, 18, 91, 8)->diajukan()->create([
-            'sppg_id' => $sppg->id,
-            'nama_menu' => 'Nasi, Ayam Panggang, Sup Wortel (Diajukan)',
-            'kelompok_sasaran' => KelompokSasaran::Siswa,
-            'siklus' => 'Siklus 2',
-        ]);
-        foreach (['Beras' => 90, 'Ayam' => 60, 'Wortel' => 45, 'Minyak Goreng' => 6] as $nama => $gram) {
-            $menu->bahanBakus()->attach($bahan[$nama]->id, ['gram_per_porsi' => $gram]);
-        }
-
-        $hitung = app(BiayaMenuService::class)->hitung($menu->fresh());
-        PengajuanMenu::factory()->create([
-            'sppg_id' => $sppg->id,
-            'menu_id' => $menu->id,
-            'menu_versi' => $menu->versi,
-            'rincian' => ['menu' => ['nama_menu' => $menu->nama_menu, 'kelompok_sasaran' => 'siswa', 'gizi_per_porsi' => []], 'bahan' => $hitung['bahan'], 'tanggal_acuan' => $hitung['tanggal_acuan']],
-            'biaya_per_porsi' => $hitung['biaya_per_porsi'],
-            'jumlah_porsi' => $hitung['jumlah_porsi'],
-            'sumber_porsi' => $hitung['sumber_porsi'],
-            'keterangan_asumsi' => $hitung['keterangan_asumsi'],
-            'total_biaya' => $hitung['total_biaya'],
-            'catatan_pengaju' => 'Contoh pengajuan untuk demo persetujuan investor.',
-            'diajukan_oleh' => $users['ahli_gizi']->id,
-        ]);
+        $this->buatPengajuanMenuDemo($sppg, $bahan, $users);
     }
 
     /** @return array{0: list<Armada>, 1: list<Pengemudi>} */
@@ -483,125 +478,192 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * Jadwal 7 hari (3 hari lalu s.d. 3 hari ke depan) lengkap dengan log, mutu, distribusi, bukti, dan keluhan.
+     * Operasional 7 hari (3 lampau, hari ini, 3 mendatang): jadwal produksi, log, mutu,
+     * distribusi per titik layanan, bukti, notifikasi, rekap harian, dan keluhan contoh.
      *
-     * @param  array<string, mixed>  $p
-     * @param  array<string, User>  $users
-     * @param  list<TitikLayanan>  $titik
-     * @param  list<Menu>  $menus
-     * @param  list<Armada>  $armadas
-     * @param  list<Pengemudi>  $pengemudis
+     * @param  array{sppg: Sppg, profil: array<string, mixed>, users: array<string, User>, titik: list<TitikLayanan>, menus: list<Menu>, armadas: list<Armada>, pengemudis: list<Pengemudi>}  $konteks
      */
-    private function buatOperasional(Sppg $sppg, array $p, array $users, array $titik, array $menus, array $armadas, array $pengemudis): void
+    private function buatOperasional(array $konteks): void
     {
-        $totalSasaran = array_sum($p['sasaran']);
+        $profil = $konteks['profil'];
+        $totalSasaran = array_sum($profil['sasaran']);
         $hariIni = now()->startOfDay();
         $jadwalHariIni = null;
         $distribusiKemarin = null;
 
         for ($offset = -3; $offset <= 3; $offset++) {
             $tanggal = $hariIni->copy()->addDays($offset);
-            $lampau = $offset < 0;
-            $hariIniFlag = $offset === 0;
+            [$jadwal, $status] = $this->jadwalProduksiHarian($konteks, $offset, $tanggal, $totalSasaran);
 
-            $jadwal = JadwalProduksi::factory()->create([
-                'sppg_id' => $sppg->id,
-                'menu_id' => $menus[($offset + 3) % 4]->id,
-                'dibuat_oleh' => $users['kepala_sppg']->id,
-                'tanggal_produksi' => $tanggal->toDateString(),
-                'jam_mulai_masak' => '03:00:00',
-                'target_porsi' => $totalSasaran,
-                'status' => $lampau ? StatusJadwalProduksi::Selesai : ($hariIniFlag ? StatusJadwalProduksi::Dimasak : StatusJadwalProduksi::Direncanakan),
+            $distribusiKemarin ??= $this->distribusiHarian($konteks, $jadwal, [
+                'tanggal' => $tanggal, 'offset' => $offset, 'status' => $status,
             ]);
 
-            $hasilMutu = null;
-            if ($lampau || $hariIniFlag) {
-                LogProduksi::factory()->create([
-                    'sppg_id' => $sppg->id,
-                    'jadwal_produksi_id' => $jadwal->id,
-                    'dicatat_oleh' => $users['relawan_dapur']->id,
-                    'realisasi_porsi' => $lampau ? $totalSasaran - 10 : $totalSasaran,
-                    'sisa_makanan_kg' => $lampau ? 3.5 : 0,
-                    'jam_selesai' => $lampau ? '08:15:00' : null,
-                    'kendala' => $lampau && $offset === -2 ? 'Gas elpiji hampir habis, ganti tabung saat memasak' : null,
-                ]);
-
-                $hasilMutu = $hariIniFlag ? $p['mutu_hari_ini'] : HasilMutu::Layak;
-                $this->catatMutu($jadwal, $users['ahli_gizi'], $tanggal, $hasilMutu);
-            }
-
-            $status = match (true) {
-                $lampau => StatusJadwalDistribusi::Diterima,
-                $hariIniFlag && $hasilMutu === HasilMutu::Layak => StatusJadwalDistribusi::Siap,
-                default => StatusJadwalDistribusi::Menunggu,
-            };
-
-            foreach ($titik as $i => $layanan) {
-                $dist = JadwalDistribusi::factory()->create([
-                    'sppg_id' => $sppg->id,
-                    'jadwal_produksi_id' => $jadwal->id,
-                    'titik_layanan_id' => $layanan->id,
-                    'armada_id' => $armadas[$i % 2]->id,
-                    'pengemudi_id' => $pengemudis[$i % 2]->id,
-                    'petugas_id' => $users['relawan_distribusi']->id,
-                    'tanggal_distribusi' => $tanggal->toDateString(),
-                    'jam_berangkat' => '09:00:00',
-                    'jam_rencana_tiba' => sprintf('09:%02d:00', 20 + $i * 10),
-                    'jumlah_porsi' => $p['sasaran'][$i],
-                    'status' => $status,
-                ]);
-
-                if ($lampau) {
-                    $terlambat = $offset === -3 && $i === 3;
-                    BuktiDistribusi::factory()->create([
-                        'sppg_id' => $sppg->id,
-                        'jadwal_distribusi_id' => $dist->id,
-                        'dicatat_oleh' => $users['relawan_distribusi']->id,
-                        'waktu_berangkat' => $tanggal->copy()->setTime(9, 0),
-                        'waktu_tiba' => $tanggal->copy()->setTime(9, 20 + $i * 10)->addMinutes($terlambat ? 70 : 0),
-                        'waktu_ambil_foto' => $tanggal->copy()->setTime(9, 25 + $i * 10),
-                        'porsi_diterima' => $p['sasaran'][$i],
-                        'nama_pic' => $layanan->pic_nama,
-                        'no_berita_acara' => sprintf('BA-%d-%s-%d', $sppg->id, $tanggal->format('md'), $i + 1),
-                        'terlambat' => $terlambat,
-                        'menit_keterlambatan' => $terlambat ? 70 : null,
-                    ]);
-                }
-
-                if ($status !== StatusJadwalDistribusi::Menunggu && $i < 2) {
-                    $this->buatNotifikasi($sppg, $dist, $layanan, $users['relawan_distribusi'], $tanggal, $i);
-                }
-
-                if ($offset === -1 && $i === 0) {
-                    $distribusiKemarin = $dist;
-                }
-            }
-
-            if ($hariIniFlag) {
+            if ($offset === 0) {
                 $jadwalHariIni = $jadwal;
             }
 
-            if ($lampau) {
-                RekapHarian::factory()->create([
-                    'sppg_id' => $sppg->id,
-                    'tanggal' => $tanggal->toDateString(),
-                    'dikirim_pada' => $tanggal->copy()->setTime(17, 0),
-                    'status_kirim' => StatusKirim::Terkirim,
-                    'ringkasan' => [
-                        'target_porsi' => $totalSasaran,
-                        'realisasi_porsi' => $totalSasaran - 10,
-                        'mutu' => 'layak',
-                        'distribusi_selesai' => count($titik),
-                        'distribusi_total' => count($titik),
-                        'keluhan_terbuka' => 0,
-                        'serapan_anggaran_persen' => $p['pencairan']['persen'],
-                        'sisa_makanan_kg' => 3.5,
-                    ],
-                ]);
+            if ($offset < 0) {
+                $this->rekapHarian($konteks, $tanggal, $totalSasaran);
             }
         }
 
-        $this->buatKeluhan($sppg, $users, $titik, $jadwalHariIni, $distribusiKemarin?->jadwalProduksi);
+        $this->buatKeluhan(
+            ['sppg' => $konteks['sppg'], 'users' => $konteks['users'], 'titik' => $konteks['titik']],
+            $jadwalHariIni,
+            $distribusiKemarin?->jadwalProduksi,
+        );
+    }
+
+    /**
+     * Jadwal produksi satu hari beserta log dan pemeriksaan mutunya (hari lampau dan hari ini).
+     *
+     * @param  array<string, mixed>  $konteks
+     * @return array{0: JadwalProduksi, 1: StatusJadwalDistribusi} jadwal dan status distribusi hari itu
+     */
+    private function jadwalProduksiHarian(array $konteks, int $offset, CarbonInterface $tanggal, int $totalSasaran): array
+    {
+        ['sppg' => $sppg, 'users' => $users, 'menus' => $menus, 'profil' => $profil] = $konteks;
+        $lampau = $offset < 0;
+        $hariIniFlag = $offset === 0;
+
+        $jadwal = JadwalProduksi::factory()->create([
+            'sppg_id' => $sppg->id,
+            'menu_id' => $menus[($offset + 3) % 4]->id,
+            'dibuat_oleh' => $users['kepala_sppg']->id,
+            'tanggal_produksi' => $tanggal->toDateString(),
+            'jam_mulai_masak' => '03:00:00',
+            'target_porsi' => $totalSasaran,
+            'status' => $lampau ? StatusJadwalProduksi::Selesai : ($hariIniFlag ? StatusJadwalProduksi::Dimasak : StatusJadwalProduksi::Direncanakan),
+        ]);
+
+        $hasilMutu = null;
+        if ($lampau || $hariIniFlag) {
+            LogProduksi::factory()->create([
+                'sppg_id' => $sppg->id,
+                'jadwal_produksi_id' => $jadwal->id,
+                'dicatat_oleh' => $users['relawan_dapur']->id,
+                'realisasi_porsi' => $lampau ? $totalSasaran - 10 : $totalSasaran,
+                'sisa_makanan_kg' => $lampau ? 3.5 : 0,
+                'jam_selesai' => $lampau ? '08:15:00' : null,
+                'kendala' => $lampau && $offset === -2 ? 'Gas elpiji hampir habis, ganti tabung saat memasak' : null,
+            ]);
+
+            $hasilMutu = $hariIniFlag ? $profil['mutu_hari_ini'] : HasilMutu::Layak;
+            $this->catatMutu($jadwal, $users['ahli_gizi'], $tanggal, $hasilMutu);
+        }
+
+        $status = match (true) {
+            $lampau => StatusJadwalDistribusi::Diterima,
+            $hariIniFlag && $hasilMutu === HasilMutu::Layak => StatusJadwalDistribusi::Siap,
+            default => StatusJadwalDistribusi::Menunggu,
+        };
+
+        return [$jadwal, $status];
+    }
+
+    /**
+     * Distribusi satu hari ke semua titik layanan, beserta bukti serah terima (hari lampau)
+     * dan notifikasi perjalanan untuk dua titik pertama yang sudah berangkat.
+     *
+     * @param  array<string, mixed>  $konteks
+     * @param  array{tanggal: CarbonInterface, offset: int, status: StatusJadwalDistribusi}  $hari
+     * @return JadwalDistribusi|null distribusi kemarin titik pertama (untuk keluhan contoh)
+     */
+    private function distribusiHarian(array $konteks, JadwalProduksi $jadwal, array $hari): ?JadwalDistribusi
+    {
+        ['sppg' => $sppg, 'users' => $users, 'titik' => $titik, 'armadas' => $armadas,
+            'pengemudis' => $pengemudis, 'profil' => $profil] = $konteks;
+        $tanggal = $hari['tanggal'];
+        $kemarin = null;
+
+        foreach ($titik as $i => $layanan) {
+            $dist = JadwalDistribusi::factory()->create([
+                'sppg_id' => $sppg->id,
+                'jadwal_produksi_id' => $jadwal->id,
+                'titik_layanan_id' => $layanan->id,
+                'armada_id' => $armadas[$i % 2]->id,
+                'pengemudi_id' => $pengemudis[$i % 2]->id,
+                'petugas_id' => $users['relawan_distribusi']->id,
+                'tanggal_distribusi' => $tanggal->toDateString(),
+                'jam_berangkat' => '09:00:00',
+                'jam_rencana_tiba' => sprintf('09:%02d:00', 20 + $i * 10),
+                'jumlah_porsi' => $profil['sasaran'][$i],
+                'status' => $hari['status'],
+            ]);
+
+            if ($hari['offset'] < 0) {
+                $this->buktiDistribusi($konteks, $dist, $layanan, ['tanggal' => $tanggal, 'offset' => $hari['offset'], 'indeks' => $i]);
+            }
+
+            if ($hari['status'] !== StatusJadwalDistribusi::Menunggu && $i < 2) {
+                $this->buatNotifikasi(
+                    ['sppg' => $sppg, 'pemicu' => $users['relawan_distribusi'], 'tanggal' => $tanggal],
+                    $dist, $layanan, $i,
+                );
+            }
+
+            if ($hari['offset'] === -1 && $i === 0) {
+                $kemarin = $dist;
+            }
+        }
+
+        return $kemarin;
+    }
+
+    /**
+     * Bukti serah terima distribusi hari lampau (satu pengiriman terlambat sebagai contoh).
+     *
+     * @param  array<string, mixed>  $konteks
+     * @param  array{tanggal: CarbonInterface, offset: int, indeks: int}  $hari
+     */
+    private function buktiDistribusi(array $konteks, JadwalDistribusi $dist, TitikLayanan $layanan, array $hari): void
+    {
+        ['sppg' => $sppg, 'users' => $users, 'profil' => $profil] = $konteks;
+        $tanggal = $hari['tanggal'];
+        $i = $hari['indeks'];
+        $terlambat = $hari['offset'] === -3 && $i === 3;
+
+        BuktiDistribusi::factory()->create([
+            'sppg_id' => $sppg->id,
+            'jadwal_distribusi_id' => $dist->id,
+            'dicatat_oleh' => $users['relawan_distribusi']->id,
+            'waktu_berangkat' => $tanggal->copy()->setTime(9, 0),
+            'waktu_tiba' => $tanggal->copy()->setTime(9, 20 + $i * 10)->addMinutes($terlambat ? 70 : 0),
+            'waktu_ambil_foto' => $tanggal->copy()->setTime(9, 25 + $i * 10),
+            'porsi_diterima' => $profil['sasaran'][$i],
+            'nama_pic' => $layanan->pic_nama,
+            'no_berita_acara' => sprintf('BA-%d-%s-%d', $sppg->id, $tanggal->format('md'), $i + 1),
+            'terlambat' => $terlambat,
+            'menit_keterlambatan' => $terlambat ? 70 : null,
+        ]);
+    }
+
+    /**
+     * Rekap harian terkirim untuk satu hari lampau.
+     *
+     * @param  array<string, mixed>  $konteks
+     */
+    private function rekapHarian(array $konteks, CarbonInterface $tanggal, int $totalSasaran): void
+    {
+        ['sppg' => $sppg, 'titik' => $titik, 'profil' => $profil] = $konteks;
+
+        RekapHarian::factory()->create([
+            'sppg_id' => $sppg->id,
+            'tanggal' => $tanggal->toDateString(),
+            'dikirim_pada' => $tanggal->copy()->setTime(17, 0),
+            'status_kirim' => StatusKirim::Terkirim,
+            'ringkasan' => [
+                'target_porsi' => $totalSasaran,
+                'realisasi_porsi' => $totalSasaran - 10,
+                'mutu' => 'layak',
+                'distribusi_selesai' => count($titik),
+                'distribusi_total' => count($titik),
+                'keluhan_terbuka' => 0,
+                'serapan_anggaran_persen' => $profil['pencairan']['persen'],
+                'sisa_makanan_kg' => 3.5,
+            ],
+        ]);
     }
 
     private function catatMutu(JadwalProduksi $jadwal, User $pemeriksa, CarbonInterface $tanggal, HasilMutu $hasilMutu): void
@@ -622,8 +684,10 @@ class DemoSeeder extends Seeder
         ]);
     }
 
-    private function buatNotifikasi(Sppg $sppg, JadwalDistribusi $dist, TitikLayanan $titik, User $pemicu, $tanggal, int $i): void
+    /** @param array{sppg: Sppg, pemicu: User, tanggal: CarbonInterface} $konteks */
+    private function buatNotifikasi(array $konteks, JadwalDistribusi $dist, TitikLayanan $titik, int $i): void
     {
+        ['sppg' => $sppg, 'pemicu' => $pemicu, 'tanggal' => $tanggal] = $konteks;
         $terkirim = $titik->picTerhubung();
 
         NotifikasiPerjalanan::factory()->create([
@@ -640,12 +704,10 @@ class DemoSeeder extends Seeder
         ]);
     }
 
-    /**
-     * @param  array<string, User>  $users
-     * @param  list<TitikLayanan>  $titik
-     */
-    private function buatKeluhan(Sppg $sppg, array $users, array $titik, ?JadwalProduksi $hariIni, ?JadwalProduksi $kemarin): void
+    /** @param array{sppg: Sppg, users: array<string, User>, titik: list<TitikLayanan>} $konteks */
+    private function buatKeluhan(array $konteks, ?JadwalProduksi $hariIni, ?JadwalProduksi $kemarin): void
     {
+        ['sppg' => $sppg, 'users' => $users, 'titik' => $titik] = $konteks;
         FeedbackKeluhan::factory()->kritis()->create([
             'sppg_id' => $sppg->id,
             'titik_layanan_id' => $titik[0]->id,
@@ -704,6 +766,18 @@ class DemoSeeder extends Seeder
             [KategoriPengeluaran::Energi, 12, 'Gas elpiji dan listrik (demo)'],
         ];
 
+        $this->catatPengeluaranKeuangan($sppg, $pencairan, $akuntan, $pemasoks, $bagi, $terpakai);
+    }
+
+    /**
+     * Pengeluaran per kategori dari satu pencairan; sisa pembulatan masuk transportasi
+     * sehingga total tepat sesuai persentase terpakai.
+     *
+     * @param  list<Pemasok>  $pemasoks
+     * @param  list<array{0: KategoriPengeluaran, 1: int, 2: string}>  $bagi
+     */
+    private function catatPengeluaranKeuangan(Sppg $sppg, PencairanDana $pencairan, User $akuntan, array $pemasoks, array $bagi, int $terpakai): void
+    {
         $sisa = $terpakai;
         foreach ($bagi as $n => [$kategori, $persen, $uraian]) {
             $nominal = intdiv($terpakai * $persen, 100);
@@ -720,7 +794,6 @@ class DemoSeeder extends Seeder
             ]);
         }
 
-        // Sisa pembulatan masuk kategori transportasi sehingga total tepat sesuai persentase.
         Pengeluaran::factory()->create([
             'sppg_id' => $sppg->id,
             'pencairan_dana_id' => $pencairan->id,
@@ -755,39 +828,58 @@ class DemoSeeder extends Seeder
             [$bahan['Beras'], 30, 21000, StatusPembelianBahan::Ditolak, 2, 'Harga melebihi harga pemasok (demo)'],
         ];
 
-        foreach ($contoh as [$b, $jumlah, $harga, $status, $hariLalu, $alasan]) {
-            $pembelian = PembelianBahan::factory()->create([
-                'sppg_id' => $sppg->id,
-                'bahan_baku_id' => $b->id,
-                'pemasok_id' => $pemasok->id,
-                'tanggal_beli' => now()->subDays($hariLalu)->toDateString(),
-                'jumlah' => $jumlah,
-                'satuan' => $b->satuan,
-                'harga_satuan' => $harga,
-                'total' => $jumlah * $harga,
-                'catatan' => 'Pembelian contoh (demo)',
-                'status' => $status,
-                'dicatat_oleh' => $users['staf_gudang']->id,
-                'diverifikasi_oleh' => $status === StatusPembelianBahan::Diajukan ? null : $users['akuntan']->id,
-                'diverifikasi_pada' => $status === StatusPembelianBahan::Diajukan ? null : now(),
-                'alasan_penolakan' => $alasan,
-            ]);
-
-            if ($status === StatusPembelianBahan::Terverifikasi) {
-                $pengeluaran = Pengeluaran::factory()->create([
-                    'sppg_id' => $sppg->id,
-                    'pemasok_id' => $pemasok->id,
-                    'dicatat_oleh' => $users['akuntan']->id,
-                    'tanggal' => $pembelian->tanggal_beli->toDateString(),
-                    'kategori' => KategoriPengeluaran::BahanBaku,
-                    'uraian' => 'Pembelian '.$b->nama.' '.$jumlah.' '.$b->satuan,
-                    'nominal' => $jumlah * $harga,
-                ]);
-                $pengeluaran->forceFill(['pembelian_bahan_id' => $pembelian->id])->save();
-                $pembelian->forceFill(['pengeluaran_id' => $pengeluaran->id])->save();
-            }
+        foreach ($contoh as $satu) {
+            $this->catatContohPembelian($sppg, $pemasok, $users, $satu);
         }
 
+        $this->buatPengeluaranNonMenu($sppg, $users);
+    }
+
+    /**
+     * Satu contoh pembelian; yang terverifikasi sekaligus ditautkan ke pengeluarannya.
+     *
+     * @param  array<string, User>  $users
+     * @param  array{0: BahanBaku, 1: int, 2: int, 3: StatusPembelianBahan, 4: int, 5: ?string}  $satu
+     */
+    private function catatContohPembelian(Sppg $sppg, Pemasok $pemasok, array $users, array $satu): void
+    {
+        [$b, $jumlah, $harga, $status, $hariLalu, $alasan] = $satu;
+
+        $pembelian = PembelianBahan::factory()->create([
+            'sppg_id' => $sppg->id,
+            'bahan_baku_id' => $b->id,
+            'pemasok_id' => $pemasok->id,
+            'tanggal_beli' => now()->subDays($hariLalu)->toDateString(),
+            'jumlah' => $jumlah,
+            'satuan' => $b->satuan,
+            'harga_satuan' => $harga,
+            'total' => $jumlah * $harga,
+            'catatan' => 'Pembelian contoh (demo)',
+            'status' => $status,
+            'dicatat_oleh' => $users['staf_gudang']->id,
+            'diverifikasi_oleh' => $status === StatusPembelianBahan::Diajukan ? null : $users['akuntan']->id,
+            'diverifikasi_pada' => $status === StatusPembelianBahan::Diajukan ? null : now(),
+            'alasan_penolakan' => $alasan,
+        ]);
+
+        if ($status === StatusPembelianBahan::Terverifikasi) {
+            $pengeluaran = Pengeluaran::factory()->create([
+                'sppg_id' => $sppg->id,
+                'pemasok_id' => $pemasok->id,
+                'dicatat_oleh' => $users['akuntan']->id,
+                'tanggal' => $pembelian->tanggal_beli->toDateString(),
+                'kategori' => KategoriPengeluaran::BahanBaku,
+                'uraian' => 'Pembelian '.$b->nama.' '.$jumlah.' '.$b->satuan,
+                'nominal' => $jumlah * $harga,
+            ]);
+            $pengeluaran->forceFill(['pembelian_bahan_id' => $pembelian->id])->save();
+            $pembelian->forceFill(['pengeluaran_id' => $pengeluaran->id])->save();
+        }
+    }
+
+    /** Pengeluaran non-menu: satu menunggu investor, satu ditolak investor (riwayat lengkap). */
+    private function buatPengeluaranNonMenu(Sppg $sppg, array $users): void
+    {
         // Pengeluaran non-menu: satu menunggu investor, satu ditolak investor (riwayat lengkap).
         $nonMenu = [
             [KategoriPengeluaran::Energi, 'Isi ulang gas elpiji (demo)', 750_000, StatusPersetujuanPengeluaran::Diajukan, StatusPengajuanPengeluaran::Diajukan, null],
@@ -813,5 +905,33 @@ class DemoSeeder extends Seeder
                 'diajukan_oleh' => $users['akuntan']->id,
             ]);
         }
+    }
+
+    private function buatPengajuanMenuDemo(Sppg $sppg, array $bahan, array $users): void
+    {
+        $menu = Menu::factory()->gizi(['energi' => 630, 'protein' => 23, 'lemak' => 18, 'karbo' => 91, 'serat' => 8])->diajukan()->create([
+            'sppg_id' => $sppg->id,
+            'nama_menu' => 'Nasi, Ayam Panggang, Sup Wortel (Diajukan)',
+            'kelompok_sasaran' => KelompokSasaran::Siswa,
+            'siklus' => 'Siklus 2',
+        ]);
+        foreach (['Beras' => 90, 'Ayam' => 60, 'Wortel' => 45, 'Minyak Goreng' => 6] as $nama => $gram) {
+            $menu->bahanBakus()->attach($bahan[$nama]->id, ['gram_per_porsi' => $gram]);
+        }
+
+        $hitung = app(BiayaMenuService::class)->hitung($menu->fresh());
+        PengajuanMenu::factory()->create([
+            'sppg_id' => $sppg->id,
+            'menu_id' => $menu->id,
+            'menu_versi' => $menu->versi,
+            'rincian' => ['menu' => ['nama_menu' => $menu->nama_menu, 'kelompok_sasaran' => 'siswa', 'gizi_per_porsi' => []], 'bahan' => $hitung['bahan'], 'tanggal_acuan' => $hitung['tanggal_acuan']],
+            'biaya_per_porsi' => $hitung['biaya_per_porsi'],
+            'jumlah_porsi' => $hitung['jumlah_porsi'],
+            'sumber_porsi' => $hitung['sumber_porsi'],
+            'keterangan_asumsi' => $hitung['keterangan_asumsi'],
+            'total_biaya' => $hitung['total_biaya'],
+            'catatan_pengaju' => 'Contoh pengajuan untuk demo persetujuan investor.',
+            'diajukan_oleh' => $users['ahli_gizi']->id,
+        ]);
     }
 }

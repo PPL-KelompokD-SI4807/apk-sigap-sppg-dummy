@@ -41,9 +41,9 @@ final class LayarTim extends LayarModulDasar
 
     public function render(User $user, ?int $sppgId, KonteksLayar $konteks): BotLayar
     {
-        $hitungan = User::query()->withoutGlobalScope(SppgScope::class)
-            ->where('sppg_id', (int) $sppgId)->where('is_active', true)
-            ->selectRaw('role, count(*) as jumlah')->groupBy('role')->pluck('jumlah', 'role');
+        $kueriHitungan = User::query()->withoutGlobalScope(SppgScope::class)
+            ->where('sppg_id', (int) $sppgId)->where('is_active', true);
+        $hitungan = $kueriHitungan->selectRaw('role, count(*) as jumlah')->groupBy('role')->pluck('jumlah', 'role');
 
         $isi = [];
         $total = 0;
@@ -59,6 +59,6 @@ final class LayarTim extends LayarModulDasar
 
         array_unshift($isi, self::e('Pengguna aktif: '.FormatLayar::angka($total)));
 
-        return $this->susun($user, $sppgId, $konteks, $isi);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi);
     }
 }

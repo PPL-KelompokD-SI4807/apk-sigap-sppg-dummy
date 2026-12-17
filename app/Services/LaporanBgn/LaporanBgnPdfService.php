@@ -7,7 +7,9 @@ use App\Enums\Role;
 use App\Models\LaporanBgn;
 use App\Models\Sppg;
 use App\Models\User;
+use App\Services\LaporanBgn\Pdf\IsiRenderPdf;
 use App\Services\LaporanBgn\Pdf\PdfRenderer;
+use App\Services\LaporanBgn\Pdf\TujuanRenderPdf;
 use App\Support\SppgAktif;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -69,8 +71,8 @@ class LaporanBgnPdfService
      */
     public function buat(User $pengguna, JenisLaporanBgn $jenis, Sppg $sppg, CarbonImmutable $awal, CarbonImmutable $akhir, array $opsi = []): string
     {
-        $data = $this->laporan->susun($jenis, $sppg, $awal, $akhir, $pengguna, $opsi);
-        $kumpulan = $this->bukti->kumpulkan($jenis, $sppg, $awal, $akhir, $pengguna);
+        $data = $this->laporan->susun(new PermintaanLaporanBgn($jenis, $sppg, new PeriodeLaporan($awal, $akhir)), new OpsiSusunLaporan($pengguna, $opsi));
+        $kumpulan = $this->bukti->kumpulkan($jenis, $sppg, new PeriodeLaporan($awal, $akhir), $pengguna);
         $items = $kumpulan['items'];
 
         $bukti = (function () use ($items) {
@@ -82,7 +84,7 @@ class LaporanBgnPdfService
         $tujuan = $this->berkasSementara();
 
         try {
-            $this->renderer->render($data, $bukti, $tujuan, ['bukti_dilewati' => $kumpulan['dilewati']]);
+            $this->renderer->render(new IsiRenderPdf($data, $bukti), new TujuanRenderPdf($tujuan, ['bukti_dilewati' => $kumpulan['dilewati']]));
         } catch (\Throwable $e) {
             @unlink($tujuan);
 

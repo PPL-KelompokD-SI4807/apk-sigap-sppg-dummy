@@ -49,6 +49,8 @@ use Symfony\Component\HttpFoundation\Cookie;
  */
 class SesiService
 {
+    use MemvalidasiMasaSesi, MenghitungMasaSesi;
+
     public const ABILITY_PRA_LOGIN = 'auth:pra-login';
 
     public const ABILITY_PENUH = 'auth:penuh';
@@ -70,6 +72,7 @@ class SesiService
     public const PREFIX_SESI = 'sesi:';
 
     /*
+
      * Batas keras di kode. Config/env hanya boleh MENGETATKAN (nilai lebih besar dijepit ke sini, nilai
      * < 1 menjadi 1): sesi tidak bisa dibuat lebih panjang/lebih banyak lewat konfigurasi server.
      */
@@ -131,319 +134,12 @@ class SesiService
      */
     public static function hanyaSesiLogin(Builder|Relation $query): Builder|Relation
     {
-        return $query->where(fn ($q) => $q
+        return $query->where(fn ($kueri) => $kueri
             ->where('name', 'like', self::PREFIX_SESI.'%')
             ->orWhere('name', 'like', self::PREFIX_WEB.'%'));
     }
 
     // ------------------------------------------------------------------ masa sesi
-
-    public function batasAbsolutHari(): int
-    {
-        return self::jepit(config('kredensial.sesi.batas_absolut_hari'), self::MAKS_ABSOLUT_HARI_KERAS);
-    }
-
-    /**
-     * Masa sesi bergeser untuk peran $user (hari). Peran biasa <= 90 dan <= batas absolut; Admin <= 30 dan
-     * tidak pernah lebih panjang dari masa peran biasa.
-     */
-    public function masaHari(User $user): int
-    {
-        $biasa = min(
-            self::jepit(config('kredensial.sesi.masa_hari'), self::MAKS_MASA_HARI_KERAS),
-            $this->batasAbsolutHari(),
-        );
-
-        if (! $user->isAdmin()) {
-            return $biasa;
-        }
-
-        return min(self::jepit(config('kredensial.sesi.masa_hari_admin'), self::MAKS_MASA_HARI_ADMIN_KERAS), $biasa);
-    }
-
-    public function maksSesi(): int
-    {
-        return self::jepit(config('kredensial.sesi.maks_per_pengguna'), self::MAKS_SESI_KERAS);
-    }
-
-    /** Maks sesi web per pengguna (Q2), terpisah dari maksSesi() Mini App. */
-    public function maksSesiWeb(): int
-    {
-        return self::jepit(config('kredensial.sesi.maks_web_per_pengguna'), self::MAKS_SESI_WEB_KERAS);
-    }
-
-    /** Batas idle sesi web biasa (jam, Q3). */
-    public function idleWebJam(): int
-    {
-        return self::jepit(config('kredensial.sesi.idle_web_jam'), self::IDLE_WEB_JAM_KERAS);
-    }
-
-    /** Token terkena batas idle: token web yang tidak dikecualikan. Sesi Mini App tidak pernah. */
-    public function kenaIdle(PersonalAccessToken $token): bool
-    {
-        return self::tokenWeb($token) && ! $this->dikecualikanDariIdle($token);
-    }
-
-    /**
-     * R04-3: sesi web yang terbit lewat browser tepercaya (personal_access_tokens.browser_tepercaya_id terisi)
-     * dikecualikan dari idle, mengikuti 90 hari sliding dan tidak melewati `berlaku_sampai` browser itu (jepit lewat
-     * terbitkanWeb/catatPemakaian/batasAkhir, diperiksa ulang di validasiToken). Padanan SQL: hanyaBerlaku().
-     */
-    protected function dikecualikanDariIdle(PersonalAccessToken $token): bool
-    {
-        return self::tokenWeb($token) && $token->getAttribute('browser_tepercaya_id') !== null;
-    }
-
-    /** Jeda tulis last_used_at/expires_at per token: token web <= 15 menit; Mini App tetap config. */
-    private function jedaTulisMenit(PersonalAccessToken $token): int
-    {
-        if (! self::tokenWeb($token)) {
-            return $this->jedaPerpanjangMenit();
-        }
-
-        return min(
-            $this->jedaPerpanjangMenit(),
-            self::jepit(config('kredensial.sesi.jeda_tulis_web_menit'), self::JEDA_TULIS_WEB_MENIT_KERAS),
-        );
-    }
-
-    /** Nilai config kosong -> batas keras; selain itu dijepit ke [1, batas keras] (hanya bisa mengetatkan). */
-    private static function jepit(mixed $nilai, int $kerasMaks): int
-    {
-        return $nilai === null || $nilai === '' ? $kerasMaks : min($kerasMaks, max(1, (int) $nilai));
-    }
-
-    private function jedaPerpanjangMenit(): int
-    {
-        return max(1, (int) config('kredensial.sesi.perpanjang_tiap_menit', 60));
-    }
-
-    /** Batas absolut sesi: waktu login (created_at) + batasAbsolutHari(). */
-    public function batasAbsolut(PersonalAccessToken $token): Carbon
-    {
-        // created_at kosong (baris tidak wajar): anggap sudah lewat (fail closed).
-        return $token->created_at === null
-            ? now()->subSecond()
-            : $token->created_at->copy()->addDays($this->batasAbsolutHari());
-    }
-
-    /**
-     * Saat token efektif berakhir = min(expires_at, pemakaian terakhir + masaHari, batas absolut).
-     * Token lama tanpa expires_at mendapat batas dari last_used_at/created_at (tidak abadi), dan penurunan
-     * config langsung berlaku untuk token yang sudah beredar.
-     */
-    public function kedaluwarsaEfektif(PersonalAccessToken $token, User $user): Carbon
-    {
-        $batas = $this->batasAbsolut($token);
-        $dasar = $token->last_used_at ?? $token->created_at;
-
-        if ($dasar !== null) {
-            $batas = $batas->min($dasar->copy()->addDays($this->masaHari($user)));
-
-            if ($this->kenaIdle($token)) {
-                $batas = $batas->min($dasar->copy()->addHours($this->idleWebJam()));
-            }
-        }
-
-        return $token->expires_at === null ? $batas : $batas->min($token->expires_at);
-    }
-
-    /**
-     * Callback Sanctum::authenticateAccessTokensUsing (setiap request ber-Bearer). Token yang dikenali tetapi
-     * kedaluwarsa ditolak dan request ditandai agar 401 membawa `alasan: sesi_kedaluwarsa`.
-     */
-    public function validasiToken(PersonalAccessToken $token, bool $sah): bool
-    {
-        // Penolakan silang R-04 (sebelum pemeriksaan masa, tanpa `alasan`): token web hanya sah lewat cookie,
-        // token lain hanya sah lewat Bearer. Jalur dibaca dari request() global; jalur tidak dikenal = Bearer, jadi
-        // pemeriksaan ini fail closed HANYA untuk token web. Bila request() berbeda dari request guard, token
-        // Mini App lewat cookie bisa lolos di sini; itu ditutup oleh PastikanJalurSesi (pemeriksaan kedua pada
-        // request pipeline, sesudah auth:sanctum dan sebelum controller).
-        if (self::tokenWeb($token) !== SesiWeb::jalurCookie(request()) || ! self::jenisKonsisten($token)) {
-            return false;
-        }
-
-        $user = $token->tokenable;
-
-        if (! $user instanceof User) {
-            return $sah;
-        }
-
-        $kedaluwarsa = ($token->expires_at !== null && $token->expires_at->isPast())
-            || $this->kedaluwarsaEfektif($token, $user)->isPast()
-            // Token lama tanpa expires_at belum pernah dijepit ke kepercayaan perangkat: periksa langsung
-            // (satu kueri, hanya sampai pemakaian pertamanya mengisi expires_at).
-            || ($token->expires_at === null && self::tokenPenuh($token) && ($this->perangkatSampai($token, $user)?->isPast() ?? false))
-            // Sesi turunan browser tepercaya (R04-3): browser dicabut/lewat 30 hari -> sesi berakhir (fail closed,
-            // melengkapi penghapusan berantai saat pencabutan).
-            || ($this->browserSampai($token, $user)?->isPast() ?? false);
-
-        if ($kedaluwarsa) {
-            request()->attributes->set(GalatAuth::ATRIBUT_SESI_KEDALUWARSA, true);
-
-            // Sesi web yang berakhir (idle 12 jam/bergeser/absolut) dicabut di server (S-22); sesi Mini App
-            // tetap seperti PR #55 (dibersihkan saat login berikutnya).
-            if (self::tokenWeb($token)) {
-                $token->delete();
-            }
-
-            return false;
-        }
-
-        return $sah;
-    }
-
-    /**
-     * Listener TokenAuthenticated (dan pertukaran initData `sesi_aktif`): tulis last_used_at dan, untuk token
-     * login penuh, geser expires_at ke min(sekarang + masaHari, batas absolut). Maksimal SATU UPDATE per token
-     * per jeda (bukan setiap request). UPDATE bersyarat: request paralel tidak menulis/mengaudit ganda.
-     * Perpanjangan pertama pada hari kalender baru dicatat di audit (tanpa nilai token).
-     */
-    public function catatPemakaian(PersonalAccessToken $token): void
-    {
-        $user = $token->tokenable;
-
-        if (! $user instanceof User || ! $user->canAuthenticate() || ! $token->exists) {
-            return;
-        }
-
-        $sekarang = now();
-        $ambang = $sekarang->copy()->subMinutes($this->jedaTulisMenit($token));
-        $penuh = self::tokenPenuh($token);
-        $tanpaKedaluwarsa = $penuh && $token->expires_at === null;
-
-        if (! $tanpaKedaluwarsa && $token->last_used_at !== null && $token->last_used_at->gt($ambang)) {
-            return;
-        }
-
-        $nilai = ['last_used_at' => $sekarang];
-
-        if ($penuh) {
-            $sampai = $sekarang->copy()->addDays($this->masaHari($user))->min($this->batasAbsolut($token));
-
-            if ($this->kenaIdle($token)) {
-                $sampai = $sampai->min($sekarang->copy()->addHours($this->idleWebJam()));
-            }
-
-            $perangkat = $this->perangkatSampai($token, $user);
-            $sampai = $perangkat === null ? $sampai : $sampai->min($perangkat);
-            $browser = $this->browserSampai($token, $user);
-            $nilai['expires_at'] = $browser === null ? $sampai : $sampai->min($browser);
-        }
-
-        $sebelumnya = $token->last_used_at ?? $token->created_at;
-
-        $diubah = PersonalAccessToken::query()->whereKey($token->getKey())
-            ->where(function ($q) use ($ambang, $tanpaKedaluwarsa): void {
-                $q->whereNull('last_used_at')->orWhere('last_used_at', '<=', $ambang);
-
-                if ($tanpaKedaluwarsa) {
-                    $q->orWhereNull('expires_at');
-                }
-            })
-            ->update($nilai);
-
-        if ($diubah !== 1) {
-            return;
-        }
-
-        $token->forceFill($nilai)->syncOriginal();
-
-        // Jalur cookie: SesiWebCookie menerbitkan ulang cookie dengan Max-Age = expires_at baru.
-        if ($penuh && self::tokenWeb($token)) {
-            request()->attributes->set(SesiWeb::ATRIBUT_SAMPAI, $nilai['expires_at']->copy());
-        }
-
-        if ($penuh && ($sebelumnya === null || ! $sebelumnya->isSameDay($sekarang))) {
-            AuditAuth::catat($user, AuditAuth::SESI_DIPERPANJANG, [
-                'sesi_id' => (int) $token->getKey(),
-                'perangkat_id' => $token->getAttribute('perangkat_tepercaya_id'),
-                'berlaku_sampai' => $nilai['expires_at']->toIso8601String(),
-                'jenis' => self::jenis($token),
-            ]);
-        }
-    }
-
-    /** Batas yang tidak dapat diperpanjang: min(login + batas absolut, akhir kepercayaan perangkat/browser). */
-    public function batasAkhir(PersonalAccessToken $token, User $user): Carbon
-    {
-        $batas = $this->batasAbsolut($token);
-        $perangkat = $this->perangkatSampai($token, $user);
-        $browser = $this->browserSampai($token, $user);
-
-        $batas = $perangkat === null ? $batas : $batas->min($perangkat);
-
-        return $browser === null ? $batas : $batas->min($browser);
-    }
-
-    /**
-     * Akhir browser tepercaya (R04-3) tempat sesi web terbit; null bila token tidak terikat browser. Browser hilang,
-     * milik akun lain, atau sudah dicabut: sekarang (fail closed, sesi berakhir).
-     */
-    public function browserSampai(PersonalAccessToken $token, User $user): ?Carbon
-    {
-        $id = $token->getAttribute('browser_tepercaya_id');
-
-        if ($id === null) {
-            return null;
-        }
-
-        $browser = BrowserTepercaya::query()->where('user_id', $user->getKey())->whereKey($id)->first();
-
-        // Dicabut/hilang: satu detik lalu, sehingga isPast() benar pada detik yang sama (fail closed).
-        return $browser === null || $browser->dicabut_at !== null ? now()->subSecond() : $browser->berlaku_sampai->copy();
-    }
-
-    /**
-     * Akhir kepercayaan perangkat tempat token terikat; null bila token tidak terikat perangkat. Perangkat hilang
-     * atau sudah dicabut: sekarang (fail closed, token berakhir).
-     */
-    public function perangkatSampai(PersonalAccessToken $token, User $user): ?Carbon
-    {
-        $id = $token->getAttribute('perangkat_tepercaya_id');
-
-        if ($id === null) {
-            return null;
-        }
-
-        $perangkat = PerangkatTepercaya::query()->where('user_id', $user->getKey())->whereKey($id)->first();
-
-        return $perangkat === null || $perangkat->dicabut_at !== null ? now() : $perangkat->berlakuSampai();
-    }
-
-    /**
-     * Batasi kueri token pada yang masih berlaku menurut kedaluwarsaEfektif() (versi SQL).
-     *
-     * @template T of Builder|Relation
-     *
-     * @param  T  $query
-     * @return T
-     */
-    public function hanyaBerlaku(Builder|Relation $query, User $user): Builder|Relation
-    {
-        $sekarang = now();
-
-        return $query
-            ->where('created_at', '>', $sekarang->copy()->subDays($this->batasAbsolutHari()))
-            ->whereRaw('COALESCE(last_used_at, created_at) > ?', [$sekarang->copy()->subDays($this->masaHari($user))])
-            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $sekarang))
-            // Idle sesi web (Q3); sesi turunan browser tepercaya dikecualikan (dikecualikanDariIdle).
-            ->where(fn ($q) => $q->where('name', 'not like', self::PREFIX_WEB.'%')
-                ->orWhereNotNull('browser_tepercaya_id')
-                ->orWhereRaw('COALESCE(last_used_at, created_at) > ?', [$sekarang->copy()->subHours($this->idleWebJam())]))
-            // Sesi turunan browser tepercaya hanya berlaku selama browser itu berlaku (fail closed, R04-3).
-            ->where(fn ($q) => $q->whereNull('browser_tepercaya_id')->orWhereIn(
-                'browser_tepercaya_id',
-                BrowserTepercaya::query()->select('id')->where('user_id', $user->getKey())->aktif(),
-            ))
-            // Token terikat perangkat hanya berlaku selama kepercayaan perangkatnya berlaku (fail closed).
-            ->where(fn ($q) => $q->whereNull('perangkat_tepercaya_id')->orWhereIn(
-                'perangkat_tepercaya_id',
-                PerangkatTepercaya::query()->select('id')->where('user_id', $user->getKey())->aktif(),
-            ));
-    }
-
-    // ------------------------------------------------------------------ penerbitan
 
     /**
      * @return array{token: string, expires_at: Carbon}
@@ -458,7 +154,7 @@ class SesiService
             // Satu token pra-login per perangkat; token pra-login kedaluwarsa ikut dibersihkan.
             $user->tokens()
                 ->where('name', 'like', self::PREFIX_PRA_LOGIN.'%')
-                ->where(fn ($q) => $q->where('name', $nama)->orWhere('expires_at', '<', now()))
+                ->where(fn ($kueri) => $kueri->where('name', $nama)->orWhere('expires_at', '<', now()))
                 ->delete();
 
             $token = $user->createToken($nama, $abilities, $expiresAt);
@@ -598,7 +294,7 @@ class SesiService
     private function rapikanSesi(User $user, int $tokenBaruId, string $prefix = self::PREFIX_SESI, ?int $maks = null): void
     {
         $lain = $user->tokens()->where('name', 'like', $prefix.'%')->whereKeyNot($tokenBaruId)->get();
-        [$kedaluwarsa, $berlaku] = $lain->partition(fn (PersonalAccessToken $t) => $this->kedaluwarsaEfektif($t, $user)->isPast());
+        [$kedaluwarsa, $berlaku] = $lain->partition(fn (PersonalAccessToken $tokenItem) => $this->kedaluwarsaEfektif($tokenItem, $user)->isPast());
 
         if ($kedaluwarsa->isNotEmpty()) {
             $user->tokens()->whereKey($kedaluwarsa->modelKeys())->delete();
@@ -614,13 +310,13 @@ class SesiService
         $jenis = $prefix === self::PREFIX_WEB ? self::JENIS_WEB : self::JENIS_MINIAPP;
 
         $berlaku
-            ->sortBy(fn (PersonalAccessToken $t) => sprintf('%015d.%015d', ($t->last_used_at ?? $t->created_at)?->getTimestamp() ?? 0, $t->getKey()))
+            ->sortBy(fn (PersonalAccessToken $tokenItem) => sprintf('%015d.%015d', ($tokenItem->last_used_at ?? $tokenItem->created_at)?->getTimestamp() ?? 0, $tokenItem->getKey()))
             ->take($lebih)
-            ->each(function (PersonalAccessToken $t) use ($user, $maks, $jenis): void {
-                $this->logout($user, $t);
+            ->each(function (PersonalAccessToken $tokenItem) use ($user, $maks, $jenis): void {
+                $this->logout($user, $tokenItem);
                 AuditAuth::catat($user, AuditAuth::SESI_DICABUT_BATAS, [
-                    'sesi_id' => (int) $t->getKey(),
-                    'perangkat_id' => $t->getAttribute('perangkat_tepercaya_id'),
+                    'sesi_id' => (int) $tokenItem->getKey(),
+                    'perangkat_id' => $tokenItem->getAttribute('perangkat_tepercaya_id'),
                     'maks_sesi' => $maks,
                     'jenis' => $jenis,
                 ]);
@@ -645,13 +341,13 @@ class SesiService
             ->pluck('perangkat_tepercaya_id')->map(fn ($id) => (int) $id)->flip();
 
         $lain
-            ->sortBy(fn (PerangkatTepercaya $p) => sprintf('%d.%015d.%015d', $bersesi->has($p->getKey()) ? 1 : 0, $p->diverifikasi_pada->getTimestamp(), $p->getKey()))
+            ->sortBy(fn (PerangkatTepercaya $perangkatItem) => sprintf('%d.%015d.%015d', $bersesi->has($perangkatItem->getKey()) ? 1 : 0, $perangkatItem->diverifikasi_pada->getTimestamp(), $perangkatItem->getKey()))
             ->take($lebih)
-            ->each(function (PerangkatTepercaya $p) use ($user, $maks): void {
-                $jumlah = (int) $user->tokens()->where('perangkat_tepercaya_id', $p->getKey())->delete();
-                $p->forceFill(['dicabut_at' => now()])->save();
+            ->each(function (PerangkatTepercaya $perangkatItem) use ($user, $maks): void {
+                $jumlah = (int) $user->tokens()->where('perangkat_tepercaya_id', $perangkatItem->getKey())->delete();
+                $perangkatItem->forceFill(['dicabut_at' => now()])->save();
                 AuditAuth::catat($user, AuditAuth::PERANGKAT_DICABUT_BATAS, [
-                    'perangkat_id' => (int) $p->getKey(),
+                    'perangkat_id' => (int) $perangkatItem->getKey(),
                     'jumlah_sesi' => $jumlah,
                     'maks_perangkat' => $maks,
                 ]);
@@ -794,13 +490,13 @@ class SesiService
     public function daftarSesi(User $user, ?int $tokenSaatIniId): Collection
     {
         $tokens = $this->hanyaBerlaku($user->tokens(), $user)
-            ->where(fn ($q) => $q
-                ->where(fn ($m) => $m->where('name', 'like', self::PREFIX_SESI.'%')->whereNotNull('perangkat_tepercaya_id'))
+            ->where(fn ($kueri) => $kueri
+                ->where(fn ($kueriSesi) => $kueriSesi->where('name', 'like', self::PREFIX_SESI.'%')->whereNotNull('perangkat_tepercaya_id'))
                 ->orWhere('name', 'like', self::PREFIX_WEB.'%'))
             ->orderByDesc('last_used_at')->orderByDesc('id')
             ->get()
             // Sesi web: pemeriksaan PHP (idle) melengkapi SQL. Daftar Mini App tidak berubah.
-            ->reject(fn (PersonalAccessToken $t) => self::tokenWeb($t) && $this->kedaluwarsaEfektif($t, $user)->isPast());
+            ->reject(fn (PersonalAccessToken $tokenItem) => self::tokenWeb($tokenItem) && $this->kedaluwarsaEfektif($tokenItem, $user)->isPast());
 
         $perangkat = PerangkatTepercaya::query()
             ->where('user_id', $user->getKey())
@@ -808,17 +504,17 @@ class SesiService
             ->get()->keyBy('id');
 
         return $tokens->map(function (PersonalAccessToken $token) use ($perangkat, $tokenSaatIniId, $user): array {
-            $p = $perangkat->get($token->getAttribute('perangkat_tepercaya_id'));
+            $perangkatItem = $perangkat->get($token->getAttribute('perangkat_tepercaya_id'));
             $web = self::tokenWeb($token);
 
             return [
                 'id' => (int) $token->getKey(),
                 'jenis' => $web ? self::JENIS_WEB : self::JENIS_MINIAPP,
-                'perangkat' => $web ? (mb_substr((string) $token->name, strlen(self::PREFIX_WEB)) ?: null) : $p?->label,
+                'perangkat' => $web ? (mb_substr((string) $token->name, strlen(self::PREFIX_WEB)) ?: null) : $perangkatItem?->label,
                 'dibuat_pada' => $token->created_at?->toIso8601String(),
                 'terakhir_dipakai_pada' => $token->last_used_at?->toIso8601String(),
                 'berlaku_sampai' => $this->kedaluwarsaEfektif($token, $user)->toIso8601String(),
-                'diverifikasi_pada' => $p?->diverifikasi_pada?->toIso8601String(),
+                'diverifikasi_pada' => $perangkatItem?->diverifikasi_pada?->toIso8601String(),
                 'browser_tepercaya_id' => $web && $token->getAttribute('browser_tepercaya_id') !== null ? (int) $token->getAttribute('browser_tepercaya_id') : null,
                 'sesi_ini' => $tokenSaatIniId !== null && (int) $token->getKey() === $tokenSaatIniId,
             ];
@@ -910,7 +606,7 @@ class SesiService
     public static function ringkasanJenis(Builder|Relation $query): array
     {
         $tokens = self::hanyaSesiLogin($query)->get(['id', 'name', 'abilities']);
-        $web = $tokens->filter(fn (PersonalAccessToken $t) => self::tokenWeb($t))->count();
+        $web = $tokens->filter(fn (PersonalAccessToken $tokenItem) => self::tokenWeb($tokenItem))->count();
 
         return [
             self::JENIS_WEB => $web,

@@ -40,7 +40,7 @@ class LampiranTertundaTest extends GrupBTestCase
         return (int) $this->unggah($modul, $extra)->assertCreated()->json('data.id');
     }
 
-    private function jadwal(?int $sppgId = null): JadwalProduksi
+    private function jadwalTertunda(?int $sppgId = null): JadwalProduksi
     {
         return JadwalProduksi::factory()->create(['sppg_id' => $sppgId ?? $this->sppgA->id, 'target_porsi' => 1000, 'tanggal_produksi' => now()->toDateString()]);
     }
@@ -99,8 +99,8 @@ class LampiranTertundaTest extends GrupBTestCase
 
     public function test_log_produksi_dan_mutu_menerima_lampiran_ids_pada_store_dan_update(): void
     {
-        $jadwalLog = $this->jadwal();
-        $jadwalMutu = $this->jadwal();
+        $jadwalLog = $this->jadwalTertunda();
+        $jadwalMutu = $this->jadwalTertunda();
 
         $this->login(Role::Relawan, null, RelawanUnit::Dapur);
         $a = $this->idLampiran('log-produksi');

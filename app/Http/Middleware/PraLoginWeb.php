@@ -45,7 +45,7 @@ class PraLoginWeb
 
     private static function ditolak(): HttpResponseException
     {
-        return GalatAuth::respons(403, GalatAuth::CSRF_DITOLAK, 'Permintaan ditolak. Muat ulang halaman lalu coba lagi.');
+        return GalatAuth::respons(GalatAuth::inti(403, GalatAuth::CSRF_DITOLAK, 'Permintaan ditolak. Muat ulang halaman lalu coba lagi.'));
     }
 
     private static function tanpaCache(Response $response): Response

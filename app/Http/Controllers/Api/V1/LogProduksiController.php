@@ -7,8 +7,10 @@ use App\Http\Requests\LogProduksi\UpdateLogProduksiRequest;
 use App\Http\Resources\LogProduksi\LogProduksiResource;
 use App\Models\LogProduksi;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Produksi\LogProduksiService;
 use App\Services\Storage\PengikatLampiran;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -67,7 +69,7 @@ class LogProduksiController extends ApiController
         $log = DB::transaction(function () use ($request, $data): LogProduksi {
             $log = $this->service->catat($request->user(), $data);
             $this->lampiran->ikat($data['lampiran_ids'] ?? [], $log, self::MODULE, $request->user());
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE]));
 
             return $log;
         });
@@ -90,7 +92,7 @@ class LogProduksiController extends ApiController
         $log = DB::transaction(function () use ($request, $logProduksi, $data): LogProduksi {
             $log = $this->service->perbarui($logProduksi, $data, $this->versi($data));
             $this->lampiran->ikat($data['lampiran_ids'] ?? [], $log, self::MODULE, $request->user());
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $log->id);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $log->id]));
 
             return $log;
         });
@@ -101,7 +103,7 @@ class LogProduksiController extends ApiController
     public function destroy(Request $request, LogProduksi $logProduksi): Response
     {
         $this->authorize('delete', $logProduksi);
-        $this->hapusDenganDraf($request, 'log-produksi', (int) $logProduksi->getKey(), fn () => $logProduksi->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf('log-produksi', (int) $logProduksi->getKey()), fn () => $logProduksi->delete());
 
         return response()->noContent();
     }

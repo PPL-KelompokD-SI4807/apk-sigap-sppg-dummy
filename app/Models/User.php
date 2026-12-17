@@ -111,25 +111,21 @@ class User extends Authenticatable
 
         // Dihapus lunak atau dipulihkan (daftar ulang lewat undangan): sesi lama dan tautan bot lama
         // tidak pernah berlaku lagi untuk akun ini.
-        static::deleted(function (User $user): void {
-            $rincian = SesiService::ringkasanJenis($user->tokens());
-            $jumlah = $user->cabutSemuaSesi(alasan: 'akun_dihapus');
-            $user->cabutTautanBot();
+        static::deleted(fn (User $user) => $user->cabutKarenaPeristiwaAkun('akun_dihapus'));
 
-            if ($jumlah > 0) {
-                $user->catatPencabutanOtomatis('akun_dihapus', $jumlah, ['jenis' => $rincian]);
-            }
-        });
+        static::restored(fn (User $user) => $user->cabutKarenaPeristiwaAkun('akun_dipulihkan'));
+    }
 
-        static::restored(function (User $user): void {
-            $rincian = SesiService::ringkasanJenis($user->tokens());
-            $jumlah = $user->cabutSemuaSesi(alasan: 'akun_dipulihkan');
-            $user->cabutTautanBot();
+    /** Cabut semua sesi + tautan bot lalu catat auditnya (hook deleted/restored). */
+    private function cabutKarenaPeristiwaAkun(string $alasan): void
+    {
+        $rincian = SesiService::ringkasanJenis($this->tokens());
+        $jumlah = $this->cabutSemuaSesi(alasan: $alasan);
+        $this->cabutTautanBot();
 
-            if ($jumlah > 0) {
-                $user->catatPencabutanOtomatis('akun_dipulihkan', $jumlah, ['jenis' => $rincian]);
-            }
-        });
+        if ($jumlah > 0) {
+            $this->catatPencabutanOtomatis($alasan, $jumlah, ['jenis' => $rincian]);
+        }
     }
 
     /**

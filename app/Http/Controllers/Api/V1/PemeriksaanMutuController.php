@@ -8,8 +8,10 @@ use App\Http\Requests\Mutu\UpdatePemeriksaanMutuRequest;
 use App\Http\Resources\Mutu\PemeriksaanMutuResource;
 use App\Models\PemeriksaanMutu;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Mutu\PemeriksaanMutuService;
 use App\Services\Storage\PengikatLampiran;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -70,7 +72,7 @@ class PemeriksaanMutuController extends ApiController
         $pemeriksaan = DB::transaction(function () use ($request, $data): PemeriksaanMutu {
             $pemeriksaan = $this->service->catat($request->user(), $data);
             $this->lampiran->ikat($data['lampiran_ids'] ?? [], $pemeriksaan, self::MODULE, $request->user());
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE]));
 
             return $pemeriksaan;
         });
@@ -93,7 +95,7 @@ class PemeriksaanMutuController extends ApiController
         $diubah = DB::transaction(function () use ($request, $pemeriksaanMutu, $data): PemeriksaanMutu {
             $diubah = $this->service->perbarui($pemeriksaanMutu, $request->user(), $data, $this->versi($data));
             $this->lampiran->ikat($data['lampiran_ids'] ?? [], $diubah, self::MODULE, $request->user());
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $diubah->id);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $diubah->id]));
 
             return $diubah;
         });
@@ -104,7 +106,7 @@ class PemeriksaanMutuController extends ApiController
     public function destroy(Request $request, PemeriksaanMutu $pemeriksaanMutu): Response
     {
         $this->authorize('delete', $pemeriksaanMutu);
-        $this->hapusDenganDraf($request, 'mutu', (int) $pemeriksaanMutu->getKey(), fn () => $this->service->hapus($pemeriksaanMutu));
+        $this->hapusDenganDraf($request, new PenghapusanDraf('mutu', (int) $pemeriksaanMutu->getKey()), fn () => $this->service->hapus($pemeriksaanMutu));
 
         return response()->noContent();
     }

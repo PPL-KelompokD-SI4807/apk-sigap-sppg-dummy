@@ -59,23 +59,17 @@ class ProcessAiMessage implements ShouldQueue
             return;
         }
 
-        if ($user === null || ! $user->canAuthenticate()) {
-            $this->selesai($update, 'ai_ditolak');
+        $ditolak = $this->alasanDitolak($user, $sesi);
 
-            return;
-        }
-
-        // Sesi bisa dicabut setelah pesan masuk antrean (juga di antara percobaan).
-        if (! $sesi->punyaSesiPenuh($user)) {
-            $this->selesai($update, 'ai_tanpa_sesi');
+        if ($ditolak !== null) {
+            $this->selesai($update, $ditolak);
 
             return;
         }
 
         $ke = max(1, $this->attempts());
 
-        // Diambil ulang bukan karena release tunda (worker mati/timeout/retry_after): jangan proses ulang.
-        if ($ke > 1 && ! AiChatHandler::adaKeadaan($this->telegramUpdateId)) {
+        if ($this->ulanganTanpaTunda($ke)) {
             Log::warning('ai.job_diulang_tanpa_tunda', ['update_id' => $this->telegramUpdateId, 'percobaan' => $ke]);
             $this->selesai($update, 'ai_diulang_dilewati');
 
@@ -88,6 +82,23 @@ class ProcessAiMessage implements ShouldQueue
         if ($jeda !== null) {
             $this->release($jeda);
         }
+    }
+
+    /** Diambil ulang bukan karena release tunda (worker mati/timeout/retry_after): jangan proses ulang. */
+    private function ulanganTanpaTunda(int $ke): bool
+    {
+        return $ke > 1 && ! AiChatHandler::adaKeadaan($this->telegramUpdateId);
+    }
+
+    /** Alasan pesan tidak boleh diproses AI (pengguna/sesi), atau null bila boleh. */
+    private function alasanDitolak(?User $user, SesiService $sesi): ?string
+    {
+        if ($user === null || ! $user->canAuthenticate()) {
+            return 'ai_ditolak';
+        }
+
+        // Sesi bisa dicabut setelah pesan masuk antrean (juga di antara percobaan).
+        return $sesi->punyaSesiPenuh($user) ? null : 'ai_tanpa_sesi';
     }
 
     public function failed(\Throwable $e): void

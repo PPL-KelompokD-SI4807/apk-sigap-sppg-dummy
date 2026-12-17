@@ -61,7 +61,7 @@ class DistributionScheduleService
                 'jumlah_porsi' => (int) $data['jumlah_porsi'],
             ];
 
-            $this->validasi($produksi, $final, null, null, null);
+            $this->validasi($produksi, $final, ['kecualiId' => null, 'titikLama' => null, 'pengemudiLama' => null]);
 
             $jadwal = new JadwalDistribusi;
             $jadwal->fill($final + [
@@ -117,7 +117,7 @@ class DistributionScheduleService
 
             if ($berubah !== [] && $statusBaru !== StatusJadwalDistribusi::Dibatalkan) {
                 $this->pastikanProduksiAktif($produksi);
-                $this->validasi($produksi, $final, $jadwal->id, (int) $jadwal->titik_layanan_id, $jadwal->pengemudi_id === null ? null : (int) $jadwal->pengemudi_id);
+                $this->validasi($produksi, $final, ['kecualiId' => $jadwal->id, 'titikLama' => (int) $jadwal->titik_layanan_id, 'pengemudiLama' => $jadwal->pengemudi_id === null ? null : (int) $jadwal->pengemudi_id]);
             }
 
             $jadwal->fill($final + array_intersect_key($data, ['catatan' => true]));
@@ -186,8 +186,10 @@ class DistributionScheduleService
     /**
      * @param  array<string, mixed>  $final
      */
-    private function validasi(JadwalProduksi $produksi, array $final, ?int $kecualiId, ?int $titikLama, ?int $pengemudiLama): void
+    /** @param array{kecualiId: ?int, titikLama: ?int, pengemudiLama: ?int} $lama nilai sebelum perubahan (null saat buat baru) */
+    private function validasi(JadwalProduksi $produksi, array $final, array $lama): void
     {
+        ['kecualiId' => $kecualiId, 'titikLama' => $titikLama, 'pengemudiLama' => $pengemudiLama] = $lama;
         $sppgId = (int) $produksi->sppg_id;
 
         if ($final['tanggal_distribusi'] < $produksi->tanggal_produksi->toDateString()) {
@@ -233,7 +235,7 @@ class DistributionScheduleService
         }
 
         if ($final['petugas_id'] !== null) {
-            $this->pastikanMilikSppg(User::class, (int) $final['petugas_id'], $sppgId, 'petugas_id', 'Petugas tidak ditemukan.');
+            $this->pastikanMilikSppg(User::class, (int) $final['petugas_id'], ['sppgId' => $sppgId, 'field' => 'petugas_id', 'pesan' => 'Petugas tidak ditemukan.']);
         }
 
         if (($final['armada_id'] !== null || $final['pengemudi_id'] !== null) && $final['jam_berangkat'] === null) {
@@ -263,7 +265,7 @@ class DistributionScheduleService
 
         foreach (['armada_id' => 'Armada', 'pengemudi_id' => 'Pengemudi'] as $kolom => $label) {
             if ($final[$kolom] !== null && $final['jam_berangkat'] !== null) {
-                $this->pastikanTidakBentrok($kolom, $label, $final, $sppgId, $kecualiId);
+                $this->pastikanTidakBentrok([$kolom, $label], $final, ['sppgId' => $sppgId, 'kecualiId' => $kecualiId]);
             }
         }
     }
@@ -271,8 +273,14 @@ class DistributionScheduleService
     /**
      * @param  array<string, mixed>  $final
      */
-    private function pastikanTidakBentrok(string $kolom, string $label, array $final, int $sppgId, ?int $kecualiId): void
+    /**
+     * @param  array{0: string, 1: string}  $kolomLabel
+     * @param  array{sppgId: int, kecualiId: ?int}  $konteks
+     */
+    private function pastikanTidakBentrok(array $kolomLabel, array $final, array $konteks): void
     {
+        [$kolom, $label] = $kolomLabel;
+        ['sppgId' => $sppgId, 'kecualiId' => $kecualiId] = $konteks;
         $mulai = self::menit($final['jam_berangkat']);
         $selesai = $final['jam_rencana_tiba'] !== null
             ? self::menit($final['jam_rencana_tiba'])
@@ -355,9 +363,13 @@ class DistributionScheduleService
         return $produksi;
     }
 
-    /** @param  class-string<Model>  $model */
-    private function pastikanMilikSppg(string $model, int $id, int $sppgId, string $field, string $pesan): void
+    /**
+     * @param  class-string<Model>  $model
+     * @param  array{sppgId: int, field: string, pesan: string}  $cek
+     */
+    private function pastikanMilikSppg(string $model, int $id, array $cek): void
     {
+        ['sppgId' => $sppgId, 'field' => $field, 'pesan' => $pesan] = $cek;
         $query = $model::query()->withoutGlobalScope(SppgScope::class)->where('sppg_id', $sppgId)->whereKey($id);
 
         if (! $query->exists()) {

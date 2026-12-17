@@ -11,8 +11,10 @@ use App\Http\Requests\Keluhan\UpdateKeluhanRequest;
 use App\Http\Resources\KeluhanResource;
 use App\Models\FeedbackKeluhan;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Keluhan\KeluhanService;
 use App\Services\Storage\PengikatLampiran;
+use App\Support\PenghapusanDraf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,7 +77,7 @@ class KeluhanController extends ApiController
         $keluhan = DB::transaction(function () use ($user, $sppgId, $data, $confirmer) {
             $baru = $this->service->buat($user, $sppgId, $data);
             $this->lampiran->ikat($data['lampiran_ids'] ?? [], $baru, 'keluhan', $user);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'keluhan');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'keluhan']));
 
             return $baru;
         });
@@ -97,7 +99,7 @@ class KeluhanController extends ApiController
         $diperbarui = DB::transaction(function () use ($request, $keluhan, $data, $confirmer) {
             $hasil = $this->service->perbarui($request->user(), $keluhan, $data);
             $this->lampiran->ikat($data['lampiran_ids'] ?? [], $hasil, 'keluhan', $request->user());
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $request->user(), 'keluhan', (int) $hasil->id);
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => 'keluhan', 'targetId' => (int) $hasil->id]));
 
             return $hasil;
         });
@@ -108,7 +110,7 @@ class KeluhanController extends ApiController
     public function destroy(Request $request, FeedbackKeluhan $keluhan): Response
     {
         $this->authorize('delete', $keluhan);
-        $this->hapusDenganDraf($request, 'keluhan', (int) $keluhan->getKey(), fn () => $keluhan->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf('keluhan', (int) $keluhan->getKey()), fn () => $keluhan->delete());
 
         return response()->noContent();
     }

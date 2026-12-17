@@ -9,6 +9,8 @@ use App\Http\Requests\Armada\UpdateArmadaRequest;
 use App\Http\Resources\Armada\ArmadaResource;
 use App\Models\Armada;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -54,7 +56,7 @@ class ArmadaController extends ApiController
             }
 
             $armada->save();
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'armada');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'armada']));
 
             return $armada;
         });
@@ -66,7 +68,7 @@ class ArmadaController extends ApiController
     {
         DB::transaction(function () use ($request, $armada, $confirmer): void {
             $armada->update($request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'armada', $armada->getKey());
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'armada', 'targetId' => $armada->getKey()]));
         });
 
         return new ArmadaResource($armada->refresh());
@@ -80,7 +82,7 @@ class ArmadaController extends ApiController
             throw ValidationException::withMessages(['armada' => ['Armada yang sedang bertugas tidak dapat dihapus.']]);
         }
 
-        $this->hapusDenganDraf($request, 'armada', (int) $armada->getKey(), fn () => $armada->delete());
+        $this->hapusDenganDraf($request, new PenghapusanDraf('armada', (int) $armada->getKey()), fn () => $armada->delete());
 
         return response()->noContent();
     }

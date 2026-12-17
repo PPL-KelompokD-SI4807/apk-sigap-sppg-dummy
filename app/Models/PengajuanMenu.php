@@ -5,10 +5,10 @@ namespace App\Models;
 use App\Enums\StatusPengajuanMenu;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\KeputusanSekali;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use LogicException;
 
 /**
  * Pengajuan persetujuan menu ke investor dengan snapshot harga (R-06b-1). IMUTABEL:
@@ -21,7 +21,7 @@ use LogicException;
  */
 class PengajuanMenu extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory;
+    use Auditable, BelongsToSppg, HasFactory, KeputusanSekali;
 
     protected $table = 'pengajuan_menus';
 
@@ -31,33 +31,12 @@ class PengajuanMenu extends Model
     /** Catatan keputusan (teks bebas) tidak masuk jejak audit (sama dengan PersetujuanPengeluaran). @var list<string> */
     protected array $auditExclude = ['catatan_keputusan'];
 
-    /** Kolom yang boleh berubah pada transisi keputusan. */
-    private const KOLOM_KEPUTUSAN = ['status', 'diputuskan_oleh', 'diputuskan_pada', 'catatan_keputusan', 'updated_at'];
+    /** Enum status untuk trait KeputusanSekali (transisi keputusan sekali, delete ditolak). */
+    protected const STATUS_KEPUTUSAN = StatusPengajuanMenu::class;
 
-    protected static function booted(): void
-    {
-        static::updating(function (self $model): void {
-            $dirty = array_keys($model->getDirty());
+    protected const PESAN_UBAH_DITOLAK = 'Pengajuan menu tidak boleh diubah selain keputusan pertama.';
 
-            if ($dirty === []) {
-                return;
-            }
-
-            $asal = $model->getOriginal('status');
-            $baru = $model->getAttribute('status');
-            $baru = $baru instanceof StatusPengajuanMenu ? $baru->value : $baru;
-            $asal = $asal instanceof StatusPengajuanMenu ? $asal->value : $asal;
-
-            if ($asal !== StatusPengajuanMenu::Diajukan->value
-                || $baru === StatusPengajuanMenu::Diajukan->value
-                || ! in_array($baru, StatusPengajuanMenu::values(), true)
-                || array_diff($dirty, self::KOLOM_KEPUTUSAN) !== []) {
-                throw new LogicException('Pengajuan menu tidak boleh diubah selain keputusan pertama.');
-            }
-        });
-
-        static::deleting(fn () => throw new LogicException('Pengajuan menu tidak boleh dihapus.'));
-    }
+    protected const PESAN_HAPUS_DITOLAK = 'Pengajuan menu tidak boleh dihapus.';
 
     /** @return array<string, string> */
     protected function casts(): array

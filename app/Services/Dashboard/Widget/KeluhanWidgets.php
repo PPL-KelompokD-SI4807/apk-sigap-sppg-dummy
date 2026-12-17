@@ -38,7 +38,7 @@ final class KeluhanWidgets
             $total = [];
             $kritis = [];
 
-            foreach ($this->c->antara($this->c->tabel('feedback_keluhans'), 'feedback_keluhans.created_at', $this->c->mulaiTren(), $this->c->hari())
+            foreach ($this->c->antara($this->c->tabel('feedback_keluhans'), 'feedback_keluhans.created_at', [$this->c->mulaiTren(), $this->c->hari()])
                 ->selectRaw('DATE(feedback_keluhans.created_at) as hari, COUNT(*) as total, SUM(CASE WHEN feedback_keluhans.prioritas = ? THEN 1 ELSE 0 END) as kritis', [PrioritasKeluhan::Kritis->value])
                 ->groupBy('hari')->get() as $r) {
                 $total[$this->hari($r->hari)] = (int) $r->total;

@@ -34,7 +34,7 @@ class BuatTitikLayananTool extends WriteDraftTool
     /** Dapat dijalankan dari tombol konfirmasi chat: POST /titik-layanan (+ ai_draft_id) sebagai pengguna penekan. */
     public function eksekusi(): ?SpesifikasiEksekusi
     {
-        return SpesifikasiEksekusi::rest('api.v1.titik-layanan.store', 'POST', kirimAiDraftId: true);
+        return SpesifikasiEksekusi::rest('api.v1.titik-layanan.store', 'POST', ['kirimAiDraftId' => true]);
     }
 
     protected function labelSumberDaya(): string

@@ -10,6 +10,7 @@ use App\Http\Requests\Sppg\UpdateSppgRequest;
 use App\Http\Resources\Sppg\SppgResource;
 use App\Models\Sppg;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Sppg\SaldoAwalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,7 +57,7 @@ class SppgController extends ApiController
     {
         $sppg = DB::transaction(function () use ($request, $confirmer): Sppg {
             $sppg = Sppg::query()->create($request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'sppg');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'sppg']));
 
             return $sppg;
         });
@@ -68,7 +69,7 @@ class SppgController extends ApiController
     {
         DB::transaction(function () use ($request, $sppg, $confirmer): void {
             $sppg->update($request->safe()->except('ai_draft_id'));
-            $confirmer->confirm($request->validated('ai_draft_id'), $request->user(), 'sppg', $sppg->getKey());
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $request->validated('ai_draft_id'), 'user' => $request->user(), 'module' => 'sppg', 'targetId' => $sppg->getKey()]));
         });
 
         return new SppgResource($sppg->refresh());

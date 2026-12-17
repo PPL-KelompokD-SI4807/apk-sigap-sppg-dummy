@@ -3,36 +3,32 @@
 namespace App\Http\Requests\Pemasok;
 
 use App\Enums\JenisPemasok;
+use App\Http\Requests\Concerns\AturanStoreUpdate;
 use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Concerns\ResolvesTargetSppg;
 use App\Rules\NomorTelepon;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 abstract class PemasokRequest extends FormRequest
 {
-    use HasAiDraftId, ResolvesTargetSppg;
+    use AturanStoreUpdate, HasAiDraftId, ResolvesTargetSppg;
 
     abstract protected function creating(): bool;
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        $req = $this->creating() ? 'required' : 'sometimes';
+        $req = $this->reqWajib($this->creating());
 
         $rules = [
-            'nama' => [$req, 'string', 'max:255'],
-            'jenis' => [$req, Rule::enum(JenisPemasok::class)],
+            'nama' => $this->teksWajib($req),
+            'jenis' => $this->enumWajib($req, JenisPemasok::class),
             'kontak' => ['nullable', new NomorTelepon],
-            'alamat' => ['nullable', 'string', 'max:255'],
-            'jenis_bahan' => ['nullable', 'string', 'max:255'],
-            'is_active' => ['sometimes', 'boolean'],
+            'alamat' => $this->teksOpsional(),
+            'jenis_bahan' => $this->teksOpsional(),
+            'is_active' => $this->booleanOpsional(),
         ];
 
-        if ($this->creating()) {
-            $rules['sppg_id'] = $this->sppgRule();
-        }
-
-        return $rules + $this->aiDraftRules();
+        return $this->aturanDenganSppg($rules, $this->creating()) + $this->aiDraftRules();
     }
 }

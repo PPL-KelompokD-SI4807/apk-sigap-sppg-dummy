@@ -113,11 +113,11 @@ class PersetujuanPengeluaranService
                 ->orderByDesc('nomor')->lockForUpdate()->first();
 
             if ($kunci->status_persetujuan !== StatusPersetujuanPengeluaran::Diajukan || $pengajuan === null) {
-                throw GalatAuth::respons(409, self::ALASAN_STATUS, 'Pengeluaran ini sudah diputuskan atau tidak menunggu persetujuan.', tambahan: ['status' => $kunci->status_persetujuan->value]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_STATUS, 'Pengeluaran ini sudah diputuskan atau tidak menunggu persetujuan.'), GalatAuth::detail(tambahan: ['status' => $kunci->status_persetujuan->value]));
             }
 
             if ((int) $kunci->versi !== $versi || (int) $pengajuan->pengeluaran_versi !== $versi) {
-                throw GalatAuth::respons(409, self::ALASAN_VERSI, 'Pengeluaran sudah berubah. Muat ulang lalu putuskan kembali.', tambahan: ['versi_server' => (int) $kunci->versi]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_VERSI, 'Pengeluaran sudah berubah. Muat ulang lalu putuskan kembali.'), GalatAuth::detail(tambahan: ['versi_server' => (int) $kunci->versi]));
             }
 
             $pengajuan->forceFill([

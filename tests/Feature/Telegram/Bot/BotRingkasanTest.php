@@ -42,14 +42,19 @@ class BotRingkasanTest extends BotTestCase
         $this->forgetActor();
 
         // SPPG A: produksi 2 (target 1.000), distribusi 2 (tiba 1), stok menipis 1, keluhan 2 (kritis 1), serapan 85%.
-        $this->isi($this->sppgA, produksi: [600, 400], distribusi: 2, menipis: 1, keluhan: 2, kritis: 1, cair: 10_000_000, keluar: 8_500_000);
+        $this->isi($this->sppgA, ['produksi' => [600, 400], 'distribusi' => 2, 'menipis' => 1, 'keluhan' => 2, 'kritis' => 1, 'cair' => 10_000_000, 'keluar' => 8_500_000]);
         // SPPG B: angka sengaja berbeda semua agar kebocoran lintas SPPG terlihat.
-        $this->isi($this->sppgB, produksi: [100, 100, 100, 100, 100, 100, 100], distribusi: 3, menipis: 3, keluhan: 5, kritis: 2, cair: 4_000_000, keluar: 1_000_000);
+        $this->isi($this->sppgB, ['produksi' => [100, 100, 100, 100, 100, 100, 100], 'distribusi' => 3, 'menipis' => 3, 'keluhan' => 5, 'kritis' => 2, 'cair' => 4_000_000, 'keluar' => 1_000_000]);
     }
 
-    /** @param list<int> $produksi target porsi per jadwal */
-    private function isi(int $sppgId, array $produksi, int $distribusi, int $menipis, int $keluhan, int $kritis, int $cair, int $keluar): void
+    /**
+     * @param  array{produksi: list<int>, distribusi: int, menipis: int, keluhan: int, kritis: int, cair: int, keluar: int}  $skenario
+     *                                                                                                                                  produksi = target porsi per jadwal
+     */
+    private function isi(int $sppgId, array $skenario): void
     {
+        ['produksi' => $produksi, 'distribusi' => $distribusi, 'menipis' => $menipis, 'keluhan' => $keluhan,
+            'kritis' => $kritis, 'cair' => $cair, 'keluar' => $keluar] = $skenario;
         $this->forgetActor();
         $jadwal = null;
 

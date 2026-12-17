@@ -8,7 +8,9 @@ use App\Http\Requests\Rekap\UpdateRekapHarianRequest;
 use App\Http\Resources\RekapHarianResource;
 use App\Models\RekapHarian;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Rekap\DailySummaryService;
+use App\Services\Rekap\OpsiSusunRekap;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -81,11 +83,9 @@ class RekapHarianController extends ApiController
             $hasil = $this->service->susun(
                 (int) $user->sppg_id,
                 $tanggal,
-                $user,
-                $data['catatan'] ?? null,
-                array_key_exists('catatan', $data),
+                new OpsiSusunRekap($user, $data['catatan'] ?? null, array_key_exists('catatan', $data)),
             );
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'rekap-harian');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'rekap-harian']));
 
             if ($kirim) {
                 event(RekapHarianDibuat::dari($hasil));
@@ -104,7 +104,7 @@ class RekapHarianController extends ApiController
         DB::transaction(function () use ($request, $rekapHarian, $data, $confirmer) {
             $rekapHarian->catatan = $data['catatan'];
             $rekapHarian->save();
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $request->user(), 'rekap-harian', (int) $rekapHarian->id);
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => 'rekap-harian', 'targetId' => (int) $rekapHarian->id]));
         });
 
         return new RekapHarianResource($rekapHarian->load('penyusun'));

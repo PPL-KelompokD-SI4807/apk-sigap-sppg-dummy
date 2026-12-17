@@ -2,6 +2,9 @@
 
 namespace Tests\Unit\Ai;
 
+use App\Services\Ai\Llm\BatasTokenOpenAi;
+use App\Services\Ai\Llm\KebijakanUlangLlm;
+use App\Services\Ai\Llm\KoneksiOpenAi;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmException;
 use App\Services\Ai\Llm\NullLlmClient;
@@ -38,7 +41,11 @@ class OpenAiCompatibleLlmClientTest extends TestCase
             'retries' => 0,
         ];
 
-        return new OpenAiCompatibleLlmClient(...$args);
+        return new OpenAiCompatibleLlmClient(
+            new KoneksiOpenAi($args['baseUrl'], $args['apiKey'], $args['model'], $args['visionModel']),
+            new BatasTokenOpenAi(visionMaxBase64Bytes: $args['visionMaxBase64Bytes'] ?? 4 * 1024 * 1024),
+            kebijakanUlang: new KebijakanUlangLlm(retries: $args['retries']),
+        );
     }
 
     /** @param array<string, mixed> $message */
@@ -173,31 +180,35 @@ class OpenAiCompatibleLlmClientTest extends TestCase
         $this->assertStringNotContainsString('rencana internal', serialize($response));
 
         Http::assertSentCount(1);
-        Http::assertSent(function (Request $r) use ($wrapped) {
-            $body = $r->data();
-            $m = $body['messages'];
+        Http::assertSent(fn (Request $r) => $this->assertPermintaanToolCall($r, $wrapped));
+    }
 
-            $this->assertSame(self::BASE.'/chat/completions', $r->url());
-            $this->assertTrue($r->hasHeader('Authorization', 'Bearer '.self::KEY));
-            $this->assertSame(['model', 'messages', 'max_tokens', 'tools'], array_keys($body), 'Hanya parameter umum yang dikirim.');
-            $this->assertSame(['role' => 'system', 'content' => 'SISTEM-TEPERCAYA'], $m[0]);
-            $this->assertSame(['role' => 'user', 'content' => 'cari SD'], $m[1]);
-            $this->assertSame('assistant', $m[2]['role']);
-            $this->assertNull($m[2]['content']);
-            $this->assertSame(['id' => 'call_0', 'type' => 'function', 'function' => ['name' => 'cari_titik_layanan', 'arguments' => '{}']], $m[2]['tool_calls'][0]);
-            $this->assertSame('{"target_id":3}', $m[2]['tool_calls'][1]['function']['arguments']);
-            // Hasil tool tetap utuh dalam blok bernonce; galat ditandai DI DALAM blok.
-            $this->assertSame(['role' => 'tool', 'tool_call_id' => 'call_0', 'content' => $wrapped], $m[3]);
-            $this->assertMatchesRegularExpression('#^<hasil_tool_0123456789ab>\n\[galat_tool\] \{"status":"ditolak".*\n</hasil_tool_0123456789ab>$#s', $m[4]['content']);
-            $this->assertArrayNotHasKey('is_error', $m[4]);
-            // Pesan berperan 'system' dari riwayat diturunkan menjadi pengguna (tidak bisa menyamar sistem).
-            $this->assertSame('user', $m[5]['role']);
-            $this->assertSame(['type' => 'function', 'function' => ['name' => 'cari_titik_layanan', 'description' => 'Cari titik.', 'parameters' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']], 'additionalProperties' => false]]], $body['tools'][0]);
-            $this->assertStringContainsString('"properties":{}', $r->body(), 'properties kosong dikirim sebagai objek JSON.');
-            $this->assertStringNotContainsString('reasoning', $r->body());
+    /** Badan permintaan pemetaan tool call: hanya parameter umum, hasil tool utuh dalam blok bernonce. */
+    private function assertPermintaanToolCall(Request $r, string $wrapped): bool
+    {
+        $body = $r->data();
+        $m = $body['messages'];
 
-            return true;
-        });
+        $this->assertSame(self::BASE.'/chat/completions', $r->url());
+        $this->assertTrue($r->hasHeader('Authorization', 'Bearer '.self::KEY));
+        $this->assertSame(['model', 'messages', 'max_tokens', 'tools'], array_keys($body), 'Hanya parameter umum yang dikirim.');
+        $this->assertSame(['role' => 'system', 'content' => 'SISTEM-TEPERCAYA'], $m[0]);
+        $this->assertSame(['role' => 'user', 'content' => 'cari SD'], $m[1]);
+        $this->assertSame('assistant', $m[2]['role']);
+        $this->assertNull($m[2]['content']);
+        $this->assertSame(['id' => 'call_0', 'type' => 'function', 'function' => ['name' => 'cari_titik_layanan', 'arguments' => '{}']], $m[2]['tool_calls'][0]);
+        $this->assertSame('{"target_id":3}', $m[2]['tool_calls'][1]['function']['arguments']);
+        // Hasil tool tetap utuh dalam blok bernonce; galat ditandai DI DALAM blok.
+        $this->assertSame(['role' => 'tool', 'tool_call_id' => 'call_0', 'content' => $wrapped], $m[3]);
+        $this->assertMatchesRegularExpression('#^<hasil_tool_0123456789ab>\n\[galat_tool\] \{"status":"ditolak".*\n</hasil_tool_0123456789ab>$#s', $m[4]['content']);
+        $this->assertArrayNotHasKey('is_error', $m[4]);
+        // Pesan berperan 'system' dari riwayat diturunkan menjadi pengguna (tidak bisa menyamar sistem).
+        $this->assertSame('user', $m[5]['role']);
+        $this->assertSame(['type' => 'function', 'function' => ['name' => 'cari_titik_layanan', 'description' => 'Cari titik.', 'parameters' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']], 'additionalProperties' => false]]], $body['tools'][0]);
+        $this->assertStringContainsString('"properties":{}', $r->body(), 'properties kosong dikirim sebagai objek JSON.');
+        $this->assertStringNotContainsString('reasoning', $r->body());
+
+        return true;
     }
 
     public function test_tanpa_tool_tidak_mengirim_kunci_tools_dan_konten_array_dibaca(): void

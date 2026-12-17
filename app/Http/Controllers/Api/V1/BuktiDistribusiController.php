@@ -9,7 +9,9 @@ use App\Http\Requests\BuktiDistribusi\UpdateBuktiDistribusiRequest;
 use App\Http\Resources\BuktiDistribusi\BuktiDistribusiResource;
 use App\Models\BuktiDistribusi;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Distribusi\BuktiDistribusiService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,7 +73,7 @@ class BuktiDistribusiController extends ApiController
 
         $bukti = DB::transaction(function () use ($user, $data, $gambar, $confirmer) {
             $baru = $this->service->catat($user, $data, $gambar);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'bukti-distribusi');
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'bukti-distribusi']));
 
             return $baru;
         });
@@ -95,7 +97,7 @@ class BuktiDistribusiController extends ApiController
 
         $hasil = DB::transaction(function () use ($user, $buktiDistribusi, $data, $gambar, $confirmer) {
             $diperbarui = $this->service->perbarui($user, $buktiDistribusi, $data, $gambar);
-            $confirmer->confirm($data['ai_draft_id'] ?? null, $user, 'bukti-distribusi', (int) $diperbarui->id);
+            $confirmer->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $user, 'module' => 'bukti-distribusi', 'targetId' => (int) $diperbarui->id]));
 
             return $diperbarui;
         });
@@ -106,7 +108,7 @@ class BuktiDistribusiController extends ApiController
     public function destroy(Request $request, BuktiDistribusi $buktiDistribusi): Response
     {
         $this->authorize('delete', $buktiDistribusi);
-        $this->hapusDenganDraf($request, 'bukti-distribusi', (int) $buktiDistribusi->getKey(), fn () => $this->service->hapus($buktiDistribusi));
+        $this->hapusDenganDraf($request, new PenghapusanDraf('bukti-distribusi', (int) $buktiDistribusi->getKey()), fn () => $this->service->hapus($buktiDistribusi));
 
         return response()->noContent();
     }

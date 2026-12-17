@@ -95,6 +95,6 @@ final class LayarKeuangan extends LayarModulDasar
             }
         }
 
-        return $this->susun($user, $sppgId, $konteks, $isi, barisTombol: $tombol === [] ? [] : [$tombol]);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi, OpsiSusunLayar::denganTombol($tombol === [] ? [] : [$tombol]));
     }
 }

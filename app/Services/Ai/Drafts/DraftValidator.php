@@ -25,11 +25,15 @@ class DraftValidator
     /**
      * @param  class-string<FormRequest>  $formRequestClass
      * @param  array<string, mixed>  $payload
-     * @param  array<string, mixed>  $routeParameters  mis. ['titikLayanan' => $model] untuk update
-     * @param  array<string, mixed>  $modelConfidence  keyakinan dari model per field (0-1)
+     * @param  array{routeParameters?: array<string, mixed>, modelConfidence?: array<string, mixed>}  $opsi
+     *                                                                                                       routeParameters: mis. ['titikLayanan' => $model] untuk update.
+     *                                                                                                       modelConfidence: keyakinan dari model per field (0-1).
      */
-    public function validate(string $formRequestClass, array $payload, User $user, array $routeParameters = [], array $modelConfidence = []): DraftValidationResult
+    public function validate(string $formRequestClass, array $payload, User $user, array $opsi = []): DraftValidationResult
     {
+        $routeParameters = $opsi['routeParameters'] ?? [];
+        $modelConfidence = $opsi['modelConfidence'] ?? [];
+
         if (! is_subclass_of($formRequestClass, FormRequest::class)) {
             throw new InvalidArgumentException("{$formRequestClass} bukan Form Request.");
         }
@@ -37,7 +41,7 @@ class DraftValidator
         $request = $this->makeRequest($formRequestClass, $payload, $user, $routeParameters);
 
         if (method_exists($request, 'authorize') && ! (bool) app()->call([$request, 'authorize'])) {
-            return new DraftValidationResult(false);
+            return new DraftValidationResult(['authorized' => false]);
         }
 
         /** @var Validator $validator */
@@ -46,7 +50,7 @@ class DraftValidator
         $valid = $validator->valid();
         $ruleKeys = array_values(array_unique(array_map(fn ($k) => explode('.', (string) $k)[0], array_keys($validator->getRules()))));
 
-        return new DraftValidationResult(true, $errors, $this->confidence($payload, $errors, $modelConfidence), $valid, $ruleKeys);
+        return new DraftValidationResult(['authorized' => true, 'errors' => $errors, 'confidence' => $this->confidence($payload, $errors, $modelConfidence), 'valid' => $valid, 'ruleKeys' => $ruleKeys]);
     }
 
     /**

@@ -13,9 +13,11 @@ use App\Http\Resources\Persetujuan\PengajuanMenuResource;
 use App\Models\Menu;
 use App\Models\StandarGizi;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Gizi\GiziService;
 use App\Services\Persetujuan\BiayaMenuService;
 use App\Services\Persetujuan\PersetujuanMenuService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -67,7 +69,7 @@ class MenuController extends ApiController
                 $this->gizi->sinkronKomposisi($menu, $data['bahan']);
             }
 
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE]));
 
             return $menu;
         });
@@ -96,7 +98,7 @@ class MenuController extends ApiController
                 $this->gizi->sinkronKomposisi($menu, $data['bahan']);
             }
 
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $menu->id);
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $menu->id]));
         });
 
         return new MenuResource($menu->refresh()->load(['bahanBakus', 'pengajuanTerakhir']));
@@ -116,7 +118,7 @@ class MenuController extends ApiController
             ]);
         }
 
-        $this->hapusDenganDraf($request, self::MODULE, (int) $menu->getKey(), function () use ($menu): void {
+        $this->hapusDenganDraf($request, new PenghapusanDraf(self::MODULE, (int) $menu->getKey()), function () use ($menu): void {
             $this->persetujuan->mulaiHapus($menu);
             $menu->delete();
         });

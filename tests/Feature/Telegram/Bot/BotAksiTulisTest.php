@@ -14,12 +14,11 @@ use App\Models\NotifikasiPerjalanan;
 use App\Models\PemeriksaanMutu;
 use App\Models\Scopes\SppgScope;
 use App\Models\User;
+use App\Services\Perjalanan\OpsiBerangkat;
 use App\Services\Perjalanan\TripNotificationService;
 use App\Services\Telegram\Bot\BotAksiTulisService;
 use App\Services\Telegram\Bot\BotCallbackHandler;
 use App\Services\Telegram\TelegramBotService;
-use Carbon\CarbonInterface;
-use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -260,7 +259,7 @@ class BotAksiTulisTest extends AksiTulisTestCase
         // Balapan: perjalanan lain lolos lebih dulu di dalam service (meniru penolakan perjalanan ganda).
         $this->app->instance(TripNotificationService::class, new class extends TripNotificationService
         {
-            public function mulai(User $pemicu, JadwalDistribusi $jadwal, ?CarbonInterface $berangkat = null, ?int $manualMenit = null, ?Closure $setelahSimpan = null): NotifikasiPerjalanan
+            public function mulai(User $pemicu, JadwalDistribusi $jadwal, ?OpsiBerangkat $opsi = null): NotifikasiPerjalanan
             {
                 throw ValidationException::withMessages(['jadwal_distribusi_id' => ['Sudah ada perjalanan aktif untuk jadwal distribusi ini.']]);
             }

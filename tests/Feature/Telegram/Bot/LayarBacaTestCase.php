@@ -139,40 +139,69 @@ abstract class LayarBacaTestCase extends BotTestCase
 
         $menu = Menu::factory()->create(['sppg_id' => $sppgId, 'nama_menu' => "Menu {$tanda}", 'tanggal_sajian' => $this->hari, 'energi_kkal' => 610, 'protein_g' => 22]);
         $produksi = JadwalProduksi::factory()->create(['sppg_id' => $sppgId, 'menu_id' => $menu->id, 'tanggal_produksi' => $this->hari, 'target_porsi' => 500]);
+        $titikId = $this->isiDistribusi($sppgId, $tanda, $produksi->id);
+        $pemasokId = $this->isiBahanDanPemasok($sppgId, $tanda);
+
+        $this->isiPendukung($sppgId, $tanda, [
+            'nominal' => $nominalPengeluaran,
+            'menu' => $menu->id, 'jadwal' => $produksi->id, 'titik' => $titikId, 'pemasok' => $pemasokId,
+        ]);
+
+        return ['titik' => $titikId, 'jadwal' => $produksi->id];
+    }
+
+    /** Titik layanan, armada, pengemudi, jadwal distribusi, bukti, dan notifikasi; mengembalikan id titik. */
+    private function isiDistribusi(int $sppgId, string $tanda, int $produksiId): int
+    {
         $titik = TitikLayanan::factory()->create(['sppg_id' => $sppgId, 'nama' => "SD {$tanda} Uji", 'pic_nama' => 'Siti Rahma', 'pic_telepon' => '0812-0000-9999']);
         $armada = Armada::factory()->create(['sppg_id' => $sppgId, 'plat_nomor' => "B 1234 {$tanda}"]);
         $pengemudi = Pengemudi::factory()->create(['sppg_id' => $sppgId, 'nama' => 'Budi Santoso', 'no_hp' => '0812-0000-1111']);
         $distribusi = JadwalDistribusi::factory()->create([
-            'sppg_id' => $sppgId, 'jadwal_produksi_id' => $produksi->id, 'titik_layanan_id' => $titik->id,
+            'sppg_id' => $sppgId, 'jadwal_produksi_id' => $produksiId, 'titik_layanan_id' => $titik->id,
             'armada_id' => $armada->id, 'pengemudi_id' => $pengemudi->id, 'tanggal_distribusi' => $this->hari, 'jumlah_porsi' => 250,
         ]);
         BuktiDistribusi::factory()->create(['sppg_id' => $sppgId, 'jadwal_distribusi_id' => $distribusi->id, 'porsi_diterima' => 240, 'no_berita_acara' => 'BA-000123']);
         NotifikasiPerjalanan::factory()->create(['sppg_id' => $sppgId, 'jadwal_distribusi_id' => $distribusi->id]);
 
+        return $titik->id;
+    }
+
+    /** Dua bahan baku (menipis dan lewat kedaluwarsa) serta pemasok; mengembalikan id pemasok. */
+    private function isiBahanDanPemasok(int $sppgId, string $tanda): int
+    {
         BahanBaku::factory()->create(['sppg_id' => $sppgId, 'nama' => "Bahan {$tanda} Menipis", 'stok' => 1, 'stok_minimum' => 10, 'kedaluwarsa_terdekat' => now()->addDays(60)->toDateString()]);
         BahanBaku::factory()->create(['sppg_id' => $sppgId, 'nama' => "Bahan {$tanda} Lewat", 'stok' => 100, 'stok_minimum' => 10, 'kedaluwarsa_terdekat' => now()->subDay()->toDateString()]);
-        $pemasok = Pemasok::factory()->create(['sppg_id' => $sppgId, 'nama' => "Pemasok {$tanda}"]);
+
+        return Pemasok::factory()->create(['sppg_id' => $sppgId, 'nama' => "Pemasok {$tanda}"])->id;
+    }
+
+    /**
+     * Data pendukung layar baca: keluhan, keuangan, mutu, log, rekap, pengajuan menu, pembelian.
+     *
+     * @param  array{nominal: int, menu: int, jadwal: int, titik: int, pemasok: int}  $id
+     */
+    private function isiPendukung(int $sppgId, string $tanda, array $id): void
+    {
 
         FeedbackKeluhan::factory()->create([
-            'sppg_id' => $sppgId, 'titik_layanan_id' => $titik->id, 'prioritas' => 'kritis', 'status' => 'baru',
+            'sppg_id' => $sppgId, 'titik_layanan_id' => $id['titik'], 'prioritas' => 'kritis', 'status' => 'baru',
             'deskripsi' => 'Sayur lembek, hubungi Budi di 081234567890',
         ]);
 
         PencairanDana::factory()->create(['sppg_id' => $sppgId, 'nominal' => 10_000_000, 'sumber_dana' => "Dana {$tanda}"]);
-        Pengeluaran::factory()->create(['sppg_id' => $sppgId, 'uraian' => "URAIAN-RAHASIA-{$tanda}", 'nominal' => $nominalPengeluaran, 'kategori' => 'energi', 'nota_path' => 'rahasia-nota.jpg']);
-        PemeriksaanMutu::factory()->create(['sppg_id' => $sppgId, 'jadwal_produksi_id' => $produksi->id, 'suhu_makanan_c' => 71.5]);
-        LogProduksi::factory()->create(['sppg_id' => $sppgId, 'jadwal_produksi_id' => $produksi->id, 'realisasi_porsi' => 480, 'kode_batch' => "BATCH-{$tanda}"]);
+        Pengeluaran::factory()->create(['sppg_id' => $sppgId, 'uraian' => "URAIAN-RAHASIA-{$tanda}", 'nominal' => $id['nominal'], 'kategori' => 'energi', 'nota_path' => 'rahasia-nota.jpg']);
+        PemeriksaanMutu::factory()->create(['sppg_id' => $sppgId, 'jadwal_produksi_id' => $id['jadwal'], 'suhu_makanan_c' => 71.5]);
+        LogProduksi::factory()->create(['sppg_id' => $sppgId, 'jadwal_produksi_id' => $id['jadwal'], 'realisasi_porsi' => 480, 'kode_batch' => "BATCH-{$tanda}"]);
         RekapHarian::factory()->create(['sppg_id' => $sppgId]);
         PengajuanMenu::factory()->create([
-            'sppg_id' => $sppgId, 'menu_id' => $menu->id, 'catatan_keputusan' => 'CATATAN-KEPUTUSAN-RAHASIA',
+            'sppg_id' => $sppgId, 'menu_id' => $id['menu'], 'catatan_keputusan' => 'CATATAN-KEPUTUSAN-RAHASIA',
             'rincian' => ['menu' => ['nama_menu' => "Menu Ajuan {$tanda}", 'kelompok_sasaran' => 'siswa', 'gizi_per_porsi' => []], 'bahan' => [], 'tanggal_acuan' => $this->hari],
         ]);
         PembelianBahan::factory()->create([
-            'sppg_id' => $sppgId, 'pemasok_id' => $pemasok->id, 'jumlah' => 10, 'harga_satuan' => 12_500, 'total' => 125_000,
+            'sppg_id' => $sppgId, 'pemasok_id' => $id['pemasok'], 'jumlah' => 10, 'harga_satuan' => 12_500, 'total' => 125_000,
             'bahan_baku_id' => BahanBaku::factory()->create(['sppg_id' => $sppgId, 'nama' => "Beras {$tanda}", 'satuan' => 'kg'])->id,
         ]);
 
-        return ['titik' => $titik->id, 'jadwal' => $produksi->id];
     }
 
     protected function penerima(int $sppgId, int $jumlah, string $kelompok = 'siswa'): void

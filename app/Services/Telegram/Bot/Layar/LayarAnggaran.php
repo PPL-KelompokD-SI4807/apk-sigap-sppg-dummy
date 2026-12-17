@@ -64,6 +64,6 @@ final class LayarAnggaran extends LayarModulDasar
             }
         }
 
-        return $this->susun($user, $sppgId, $konteks, $isi);
+        return $this->susun($konteks->untuk($user, $sppgId), $isi);
     }
 }

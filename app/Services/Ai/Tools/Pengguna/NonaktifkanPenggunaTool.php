@@ -2,7 +2,6 @@
 
 namespace App\Services\Ai\Tools\Pengguna;
 
-use App\Http\Requests\Pengguna\UpdatePenggunaRequest;
 use App\Models\AiDraft;
 use App\Models\User;
 use App\Services\Ai\Eksekusi\RingkasanDraf;
@@ -21,16 +20,6 @@ class NonaktifkanPenggunaTool extends PenggunaDraftTool
 
     protected string $action = 'U';
 
-    protected function formRequest(): ?string
-    {
-        return UpdatePenggunaRequest::class;
-    }
-
-    protected function fields(): array
-    {
-        return ['properties' => [], 'required' => []];
-    }
-
     protected function toPayload(User $user, array $arguments): array
     {
         return ['is_active' => false];
@@ -47,7 +36,7 @@ class NonaktifkanPenggunaTool extends PenggunaDraftTool
 
     public function eksekusi(): ?SpesifikasiEksekusi
     {
-        return SpesifikasiEksekusi::rest('api.v1.pengguna.update', 'PATCH', 'user', kirimAiDraftId: true);
+        return SpesifikasiEksekusi::rest('api.v1.pengguna.update', 'PATCH', ['parameterRute' => 'user', 'kirimAiDraftId' => true]);
     }
 
     public function berbahaya(AiDraft $draft): bool
@@ -57,10 +46,7 @@ class NonaktifkanPenggunaTool extends PenggunaDraftTool
 
     public function ringkasan(User $user, AiDraft $draft): RingkasanDraf
     {
-        $target = $this->findTarget($user, (int) $draft->target_id);
-
-        return new RingkasanDraf('Nonaktifkan pengguna', ['Status baru: Nonaktif'],
-            $target === null ? '#'.(int) $draft->target_id.' (tidak ditemukan)' : $this->namaTarget($target),
-            'Pengguna tidak dapat masuk dan semua sesi login-nya dicabut.');
+        return $this->ringkasanTarget($user, $draft, ['judul' => 'Nonaktifkan pengguna', 'baris' => ['Status baru: Nonaktif'],
+            'peringatan' => 'Pengguna tidak dapat masuk dan semua sesi login-nya dicabut.']);
     }
 }

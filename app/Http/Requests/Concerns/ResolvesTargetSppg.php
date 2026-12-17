@@ -20,6 +20,22 @@ trait ResolvesTargetSppg
         return ['required', 'integer', Rule::exists('sppgs', 'id')->whereNull('deleted_at')];
     }
 
+    /**
+     * Tambahkan aturan sppg_id (hanya saat membuat) di akhir daftar aturan,
+     * mempertahankan urutan kunci yang sama seperti penulisan manual.
+     *
+     * @param  array<string, mixed>  $rules
+     * @return array<string, mixed>
+     */
+    protected function aturanDenganSppg(array $rules, bool $membuat): array
+    {
+        if ($membuat) {
+            $rules['sppg_id'] = $this->sppgRule();
+        }
+
+        return $rules;
+    }
+
     /** SPPG tempat record dibuat. */
     protected function targetSppgId(): int
     {

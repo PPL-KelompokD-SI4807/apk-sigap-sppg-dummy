@@ -55,43 +55,46 @@ class PersetujuanMenuService
             }
 
             if (! $kunci->status_persetujuan->bisaDiajukan()) {
-                throw GalatAuth::respons(409, self::ALASAN_STATUS_MENU, 'Menu tidak dapat diajukan pada status saat ini.', tambahan: ['status_persetujuan' => $kunci->status_persetujuan->value]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_STATUS_MENU, 'Menu tidak dapat diajukan pada status saat ini.'), GalatAuth::detail(tambahan: ['status_persetujuan' => $kunci->status_persetujuan->value]));
             }
 
             if ((int) $kunci->versi !== $versi) {
-                throw GalatAuth::respons(409, self::ALASAN_VERSI, 'Menu sudah berubah. Muat ulang menu lalu ajukan kembali.', tambahan: ['versi_server' => (int) $kunci->versi]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_VERSI, 'Menu sudah berubah. Muat ulang menu lalu ajukan kembali.'), GalatAuth::detail(tambahan: ['versi_server' => (int) $kunci->versi]));
             }
 
             $hitung = $this->biaya->hitung($kunci);
 
             if (! $hitung['lengkap']) {
-                throw GalatAuth::respons(
+                throw GalatAuth::respons(GalatAuth::inti(
                     422,
                     self::ALASAN_HARGA,
-                    $hitung['bahan'] === [] ? 'Menu belum memiliki komposisi bahan.' : 'Harga pemasok atau konversi satuan belum lengkap untuk semua bahan.',
+                    $hitung['bahan'] === [] ? 'Menu belum memiliki komposisi bahan.' : 'Harga pemasok atau konversi satuan belum lengkap untuk semua bahan.'
+                ), GalatAuth::detail(
                     errors: ['bahan' => $hitung['bahan'] === []
                         ? ['Menu belum memiliki komposisi bahan.']
                         : array_map(fn (array $b) => sprintf('%s: %s', $b['nama'], $b['masalah'] === BiayaMenuService::MASALAH_TANPA_HARGA ? 'belum ada harga pemasok yang berlaku' : 'konversi satuan ke gram belum diketahui'), $hitung['bahan_bermasalah'])],
-                    tambahan: ['bahan_bermasalah' => $hitung['bahan_bermasalah']],
-                );
+                    tambahan: ['bahan_bermasalah' => $hitung['bahan_bermasalah']]
+                ));
             }
 
             if ((int) $hitung['jumlah_porsi'] === 0) {
-                throw GalatAuth::respons(
+                throw GalatAuth::respons(GalatAuth::inti(
                     422,
                     self::ALASAN_PORSI_NOL,
-                    'Jumlah porsi 0: belum ada jadwal produksi maupun penerima manfaat aktif sebagai dasar perhitungan.',
-                    errors: ['jumlah_porsi' => ['Jumlah porsi 0. Tambahkan penerima manfaat aktif atau jadwal produksi terlebih dahulu.']],
-                );
+                    'Jumlah porsi 0: belum ada jadwal produksi maupun penerima manfaat aktif sebagai dasar perhitungan.'
+                ), GalatAuth::detail(
+                    errors: ['jumlah_porsi' => ['Jumlah porsi 0. Tambahkan penerima manfaat aktif atau jadwal produksi terlebih dahulu.']]
+                ));
             }
 
             if (BiayaMenuService::melebihiBatas($hitung)) {
-                throw GalatAuth::respons(
+                throw GalatAuth::respons(GalatAuth::inti(
                     422,
                     self::ALASAN_BIAYA_MELEBIHI_BATAS,
-                    'Biaya hasil perhitungan melebihi batas yang dapat disimpan. Periksa harga pemasok, takaran, dan konversi satuan.',
-                    errors: ['bahan' => ['Biaya per porsi atau total melebihi batas. Periksa harga pemasok, takaran, dan konversi satuan.']],
-                );
+                    'Biaya hasil perhitungan melebihi batas yang dapat disimpan. Periksa harga pemasok, takaran, dan konversi satuan.'
+                ), GalatAuth::detail(
+                    errors: ['bahan' => ['Biaya per porsi atau total melebihi batas. Periksa harga pemasok, takaran, dan konversi satuan.']]
+                ));
             }
 
             $kunci->loadMissing('bahanBakus');
@@ -154,7 +157,7 @@ class PersetujuanMenuService
             }
 
             if ($kunci->status !== StatusPengajuanMenu::Diajukan) {
-                throw GalatAuth::respons(409, self::ALASAN_SUDAH_DIPUTUSKAN, 'Pengajuan ini sudah diputuskan atau dibatalkan.', tambahan: ['status' => $kunci->status->value]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_SUDAH_DIPUTUSKAN, 'Pengajuan ini sudah diputuskan atau dibatalkan.'), GalatAuth::detail(tambahan: ['status' => $kunci->status->value]));
             }
 
             if ($menu === null
@@ -162,11 +165,11 @@ class PersetujuanMenuService
                 || (int) $menu->sppg_id !== (int) $kunci->sppg_id
                 || $menu->status_persetujuan !== StatusPersetujuanMenu::Diajukan
                 || (int) $menu->versi !== (int) $kunci->menu_versi) {
-                throw GalatAuth::respons(409, self::ALASAN_MENU_BERUBAH, 'Menu telah berubah setelah diajukan. Pengajuan tidak dapat diputuskan.');
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_MENU_BERUBAH, 'Menu telah berubah setelah diajukan. Pengajuan tidak dapat diputuskan.'));
             }
 
             if ((int) $menu->versi !== $versiMenu) {
-                throw GalatAuth::respons(409, self::ALASAN_VERSI, 'Versi menu yang Anda lihat sudah tidak berlaku. Muat ulang pengajuan.', tambahan: ['versi_server' => (int) $menu->versi]);
+                throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_VERSI, 'Versi menu yang Anda lihat sudah tidak berlaku. Muat ulang pengajuan.'), GalatAuth::detail(tambahan: ['versi_server' => (int) $menu->versi]));
             }
 
             $kunci->forceFill([

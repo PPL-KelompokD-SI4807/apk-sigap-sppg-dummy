@@ -3,7 +3,6 @@
 namespace App\Services\Ai\Tools\Pengguna;
 
 use App\Enums\Role;
-use App\Http\Requests\Pengguna\UpdatePenggunaRequest;
 use App\Models\AiDraft;
 use App\Models\User;
 use App\Services\Ai\Eksekusi\RingkasanDraf;
@@ -29,11 +28,6 @@ class UbahPeranPenggunaTool extends PenggunaDraftTool implements MenerimaArgumen
         return ['role', 'unit', 'sppg_id'];
     }
 
-    protected function formRequest(): ?string
-    {
-        return UpdatePenggunaRequest::class;
-    }
-
     protected function fields(): array
     {
         return ['properties' => self::skemaPeran(), 'required' => ['role']];
@@ -51,7 +45,7 @@ class UbahPeranPenggunaTool extends PenggunaDraftTool implements MenerimaArgumen
 
     public function eksekusi(): ?SpesifikasiEksekusi
     {
-        return SpesifikasiEksekusi::rest('api.v1.pengguna.update', 'PATCH', 'user', kirimAiDraftId: true);
+        return SpesifikasiEksekusi::rest('api.v1.pengguna.update', 'PATCH', ['parameterRute' => 'user', 'kirimAiDraftId' => true]);
     }
 
     public function berbahaya(AiDraft $draft): bool

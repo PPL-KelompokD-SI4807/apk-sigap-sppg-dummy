@@ -57,8 +57,8 @@ final class NotaPembelian
         }
 
         $resolver = app(ResolverReferensi::class);
-        $bahan = $resolver->denganNama($user, JenisReferensi::bahanBaku(), $barang['nama'])->item;
-        $pemasok = $resolver->denganNama($user, JenisReferensi::semua()['pemasok'], $nota['pemasok'])->item;
+        $bahan = $resolver->denganNama($user, JenisReferensi::bahanBaku(), ['nama' => $barang['nama']])->item;
+        $pemasok = $resolver->denganNama($user, JenisReferensi::semua()['pemasok'], ['nama' => $nota['pemasok']])->item;
         if ($bahan === null || $pemasok === null
             || strcasecmp($bahan->nama, trim($barang['nama'])) !== 0
             || strcasecmp($pemasok->nama, trim($nota['pemasok'])) !== 0

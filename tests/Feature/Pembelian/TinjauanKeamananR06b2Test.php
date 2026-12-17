@@ -14,6 +14,7 @@ use App\Services\Ai\ActingUser;
 use App\Services\Ai\Tools\ToolContext;
 use App\Services\Ai\Tools\ToolRegistry;
 use App\Services\Keuangan\BudgetService;
+use App\Services\Keuangan\PerubahanPengeluaran;
 use App\Services\Pembelian\PembelianBahanService;
 use App\Services\Persetujuan\PersetujuanPengeluaranService;
 use App\Services\Storage\PenjagaLampiranInduk;
@@ -229,7 +230,7 @@ class TinjauanKeamananR06b2Test extends PembelianTestCase
         // Ubah dan hapus pengeluaran (BudgetService).
         $dua = $this->catatKeluar();
         $model = Pengeluaran::withoutGlobalScope(SppgScope::class)->findOrFail($dua);
-        $kueri = $this->rekamKueri(fn () => app(BudgetService::class)->ubahPengeluaran($this->akuntanA, $model, ['uraian' => 'Gas baru'], 1));
+        $kueri = $this->rekamKueri(fn () => app(BudgetService::class)->ubahPengeluaran($this->akuntanA, $model, new PerubahanPengeluaran(['uraian' => 'Gas baru'], 1)));
         $this->assertKueriPertamaMengunciSppg($kueri);
 
         $model = Pengeluaran::withoutGlobalScope(SppgScope::class)->findOrFail($dua);

@@ -330,8 +330,8 @@ class LaporanBgnDataTest extends LaporanBgnTestCase
         $sppg = Sppg::query()->findOrFail($this->sppgA);
         $awal = CarbonImmutable::parse('2026-11-01');
         $akhir = CarbonImmutable::parse('2026-11-15');
-        [$a, $baruA] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, $awal, $akhir, null);
-        [$b, $baruB] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, $awal, $akhir, null);
+        [$a, $baruA] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, new \App\Services\LaporanBgn\PeriodeLaporan($awal, $akhir), null);
+        [$b, $baruB] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, new \App\Services\LaporanBgn\PeriodeLaporan($awal, $akhir), null);
 
         $this->assertFalse($baruA);
         $this->assertFalse($baruB);

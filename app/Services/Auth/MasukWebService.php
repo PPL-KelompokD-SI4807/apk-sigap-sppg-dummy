@@ -5,7 +5,6 @@ namespace App\Services\Auth;
 use App\Models\BrowserTepercaya;
 use App\Models\TantanganToken;
 use App\Models\User;
-use App\Services\Telegram\TelegramApiException;
 use App\Services\Telegram\TelegramBotService;
 use App\Support\Telepon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -18,9 +17,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Cookie;
-use Throwable;
-
-use function Illuminate\Support\defer;
 
 /**
  * Alur login web R04-2 (ADR `docs/decisions/2026-11-09-akses-web.md` Keputusan 4, 5, 7; A4, A5, A6, A7, A12).
@@ -55,6 +51,8 @@ use function Illuminate\Support\defer;
  */
 class MasukWebService
 {
+    use MenanganiBukanSayaWeb, MengirimNotifikasiMasukWeb;
+
     /** Prefiks callback_data tombol "Bukan saya": `w1.<ulid tantangan>.<mac>`. */
     public const PREFIKS_BUKAN_SAYA = 'w1';
 
@@ -144,7 +142,7 @@ class MasukWebService
      */
     public static function kredensialSalah(): HttpResponseException
     {
-        return GalatAuth::respons(422, GalatAuth::KREDENSIAL_SALAH, self::PESAN_SANDI_SALAH, ['password' => [self::PESAN_SANDI_SALAH]]);
+        return GalatAuth::respons(GalatAuth::inti(422, GalatAuth::KREDENSIAL_SALAH, self::PESAN_SANDI_SALAH), GalatAuth::detail(errors: ['password' => [self::PESAN_SANDI_SALAH]]));
     }
 
     /**
@@ -213,13 +211,13 @@ class MasukWebService
         if ($user->telegram_id === null) {
             AuditAuth::catat($user, AuditAuth::WEB_MASUK_LANGKAH1, ['hasil' => 'telegram_belum_terhubung', 'metode' => self::metode($identitas)]);
 
-            throw GalatAuth::respons(422, GalatAuth::TELEGRAM_BELUM_TERHUBUNG, self::PESAN_TELEGRAM_BELUM_TERHUBUNG);
+            throw GalatAuth::respons(GalatAuth::inti(422, GalatAuth::TELEGRAM_BELUM_TERHUBUNG, self::PESAN_TELEGRAM_BELUM_TERHUBUNG));
         }
 
         if (! $this->jatahTantangan($user)) {
             AuditAuth::catat($user, AuditAuth::WEB_MASUK_LANGKAH1, ['hasil' => 'terlalu_sering', 'metode' => self::metode($identitas)]);
 
-            throw GalatAuth::respons(422, GalatAuth::TERLALU_SERING, self::PESAN_TANTANGAN_HABIS);
+            throw GalatAuth::respons(GalatAuth::inti(422, GalatAuth::TERLALU_SERING, self::PESAN_TANTANGAN_HABIS));
         }
 
         $kode = self::kodeAcak();
@@ -468,177 +466,17 @@ class MasukWebService
      */
     public static function kodeTidakValid(int $sisa = 0): HttpResponseException
     {
-        return GalatAuth::respons(
+        return GalatAuth::respons(GalatAuth::inti(
             422,
             GalatAuth::KODE_TIDAK_VALID,
-            self::PESAN_KODE_TIDAK_VALID,
-            ['kode' => [self::PESAN_KODE_TIDAK_VALID]],
-            ['sisa_percobaan' => max(0, $sisa)],
-        );
+            self::PESAN_KODE_TIDAK_VALID
+        ), GalatAuth::detail(
+            errors: ['kode' => [self::PESAN_KODE_TIDAK_VALID]],
+            tambahan: ['sisa_percobaan' => max(0, $sisa)]
+        ));
     }
 
     // ------------------------------------------------------------------ tombol bot "Bukan saya"
-
-    public static function cocokPrefiksBukanSaya(mixed $data): bool
-    {
-        return is_string($data) && str_starts_with($data, self::PREFIKS_BUKAN_SAYA.'.');
-    }
-
-    public static function dataBukanSaya(string $tantanganId, int $telegramId): string
-    {
-        return self::PREFIKS_BUKAN_SAYA.'.'.$tantanganId.'.'.self::macBukanSaya($tantanganId, $telegramId);
-    }
-
-    /**
-     * Tombol "Bukan saya" pada pesan kode ditekan di chat pribadi $telegramId. MAC mengikat id tantangan ke
-     * telegram_id; tantangan wajib login web milik akun dengan telegram_id itu. Tidak mengunci akun (tidak dapat
-     * dipakai sebagai alat DoS). Null = data tidak sah/bukan milik pengirim (dijawab seragam).
-     *
-     * R04-4 (#88): tantangan terbuka -> hangus; tantangan yang SUDAH dipakai dalam bukan_saya_jam terakhir -> ditandai
-     * (hangus_pada, sekali saja). Pada kedua kasus semua sesi web + browser tepercaya akun dicabut (cabutAksesWeb).
-     * Tombol lama (di luar jendela atau sudah ditekan) tidak mencabut apa pun.
-     */
-    public function bukanSaya(mixed $data, int $telegramId): ?string
-    {
-        if (! is_string($data) || strlen($data) > 64 || preg_match(self::POLA_BUKAN_SAYA, $data, $m) !== 1) {
-            return null;
-        }
-
-        $id = strtolower($m[1]);
-
-        if (! hash_equals(self::macBukanSaya($id, $telegramId), $m[2])) {
-            return null;
-        }
-
-        $tantangan = TantanganToken::query()->whereKey($id)->where('tujuan', TantanganToken::TUJUAN_MASUK_WEB)->first();
-        $user = $tantangan === null ? null : User::query()->withoutGlobalScopes()->withTrashed()->find($tantangan->user_id);
-
-        if ($tantangan === null || $user === null || $user->telegram_id === null || (int) $user->telegram_id !== $telegramId) {
-            return null;
-        }
-
-        $dibatalkan = TantanganToken::query()->whereKey($tantangan->getKey())
-            ->whereNull('dipakai_pada')->whereNull('hangus_pada')
-            ->update(['hangus_pada' => now(), 'payload' => null, 'updated_at' => now()]);
-
-        $dicabut = $dibatalkan === 0 && $tantangan->dipakai_pada !== null && TantanganToken::query()->whereKey($tantangan->getKey())
-            ->whereNotNull('dipakai_pada')->whereNull('hangus_pada')
-            ->where('dipakai_pada', '>=', now()->subHours(self::jamBukanSaya()))
-            ->update(['hangus_pada' => now(), 'updated_at' => now()]) === 1;
-
-        $status = match (true) {
-            $dibatalkan === 1 => self::BUKAN_SAYA_DIBATALKAN,
-            $dicabut => self::BUKAN_SAYA_SESI_DICABUT,
-            $tantangan->dipakai_pada !== null => self::BUKAN_SAYA_SUDAH_DIPAKAI,
-            default => self::BUKAN_SAYA_TIDAK_BERLAKU,
-        };
-
-        $konteks = ['status' => $status, 'jalur' => 'kode', 'tantangan' => substr($id, 0, 10)];
-
-        if ($dibatalkan === 1 || $dicabut) {
-            $konteks += $this->cabutAksesWeb($user);
-        }
-
-        AuditAuth::catat($user, AuditAuth::WEB_BUKAN_SAYA, $konteks);
-
-        return $status;
-    }
-
-    public static function cocokPrefiksBukanSayaLogin(mixed $data): bool
-    {
-        return is_string($data) && str_starts_with($data, self::PREFIKS_BUKAN_SAYA_LOGIN.'.');
-    }
-
-    public static function dataBukanSayaLogin(string $tokenId, int $telegramId): string
-    {
-        return self::PREFIKS_BUKAN_SAYA_LOGIN.'.'.$tokenId.'.'.self::mac('bukan-saya-login|v1', $tokenId, $telegramId);
-    }
-
-    /**
-     * R04-4 (#88): tombol "Bukan saya" pada notifikasi login web sukses. MAC mengikat id token ke telegram_id pengirim
-     * (domain HMAC terpisah dari w1); token wajib milik akun dengan telegram_id itu, tujuan bukan_saya_web, belum
-     * dipakai/hangus, dan belum kedaluwarsa. Konsumsi atomik (sekali pakai) di dalam transaksi bersama pencabutan:
-     * semua sesi web + browser tepercaya + tantangan login web terbuka akun dicabut; sesi Mini App tetap.
-     * Null untuk SEMUA kegagalan (data palsu, akun lain, sudah dipakai, kedaluwarsa) tanpa efek dan tanpa audit,
-     * sehingga dijawab seragam oleh BotCallbackHandler.
-     */
-    public function bukanSayaLogin(mixed $data, int $telegramId): ?string
-    {
-        if (! is_string($data) || strlen($data) > 64 || preg_match(self::POLA_BUKAN_SAYA_LOGIN, $data, $m) !== 1) {
-            return null;
-        }
-
-        $id = strtolower($m[1]);
-
-        if (! hash_equals(self::mac('bukan-saya-login|v1', $id, $telegramId), $m[2])) {
-            return null;
-        }
-
-        return DB::transaction(function () use ($id, $telegramId): ?string {
-            $token = TantanganToken::query()->whereKey($id)->where('tujuan', TantanganToken::TUJUAN_BUKAN_SAYA_WEB)->lockForUpdate()->first();
-            $user = $token === null ? null : User::query()->withoutGlobalScopes()->withTrashed()->find($token->user_id);
-
-            if ($token === null || $user === null || $user->telegram_id === null || (int) $user->telegram_id !== $telegramId) {
-                return null;
-            }
-
-            $klaim = TantanganToken::query()->whereKey($token->getKey())
-                ->whereNull('dipakai_pada')->whereNull('hangus_pada')->where('kedaluwarsa_pada', '>', now())
-                ->update(['dipakai_pada' => now(), 'updated_at' => now()]);
-
-            if ($klaim !== 1) {
-                return null;
-            }
-
-            AuditAuth::catat($user, AuditAuth::WEB_BUKAN_SAYA, [
-                'status' => self::BUKAN_SAYA_SESI_DICABUT,
-                'jalur' => 'notifikasi',
-                'token' => substr($id, 0, 10),
-            ] + $this->cabutAksesWeb($user));
-
-            return self::BUKAN_SAYA_SESI_DICABUT;
-        });
-    }
-
-    /**
-     * Cabut semua akses web akun (R04-4, #88): browser tepercaya (beserta sesi turunannya), semua sesi web lain, dan
-     * tantangan login web terbuka. Sesi/perangkat Mini App dan token "Bukan saya" lain tidak tersentuh.
-     *
-     * @return array{sesi_web_dicabut: int, browser_dicabut: int}
-     */
-    private function cabutAksesWeb(User $user): array
-    {
-        $sesiTurunan = (int) $user->tokens()->where('name', 'like', SesiService::PREFIX_WEB.'%')->whereNotNull('browser_tepercaya_id')->count();
-        $browser = $this->browser->cabutSemua($user, BrowserTepercayaService::ALASAN_BUKAN_SAYA);
-        $sesi = $sesiTurunan + (int) $user->tokens()->where('name', 'like', SesiService::PREFIX_WEB.'%')->delete();
-
-        $user->tantanganToken()->terbuka()->where('tujuan', TantanganToken::TUJUAN_MASUK_WEB)
-            ->update(['hangus_pada' => now(), 'payload' => null, 'updated_at' => now()]);
-
-        return ['sesi_web_dicabut' => $sesi, 'browser_dicabut' => $browser];
-    }
-
-    private static function macBukanSaya(string $tantanganId, int $telegramId): string
-    {
-        return self::mac('bukan-saya-web|v1', $tantanganId, $telegramId);
-    }
-
-    /** MAC 6 byte (8 karakter base64url) atas id + telegram_id dengan kunci turunan app.key per domain. */
-    private static function mac(string $domain, string $id, int $telegramId): string
-    {
-        $kunci = hash_hmac('sha256', $domain, (string) config('app.key'), true);
-        $mac = substr(hash_hmac('sha256', strtolower($id).'|'.$telegramId, $kunci, true), 0, 6);
-
-        return rtrim(strtr(base64_encode($mac), '+/', '-_'), '=');
-    }
-
-    /** Masa berlaku tombol "Bukan saya" (jam), 1..72. */
-    public static function jamBukanSaya(): int
-    {
-        return min(72, max(1, (int) config('kredensial.web.bukan_saya_jam', 24)));
-    }
-
-    // ------------------------------------------------------------------ penguncian kanal web
 
     /** Kanal web sedang terkunci (dibaca segar dari basis data). */
     public function webTerkunci(User $user): bool
@@ -777,24 +615,6 @@ class MasukWebService
     }
 
     /**
-     * Bentuk deskriptor tantangan. Nilainya selalu dihitung dari keadaan nyata baris tantangan_tokens.
-     *
-     * @param  int  $kedaluwarsa  unix, akhir masa berlaku kode
-     * @param  int  $terkirim  unix, kode terakhir dikirim (dasar jeda kirim ulang)
-     * @param  int  $kirimUlang  kirim ulang yang sudah terpakai
-     * @return array{id: string, kedaluwarsa_pada: Carbon, kirim_ulang_tersedia_pada: Carbon, sisa_kirim_ulang: int}
-     */
-    private function deskriptor(string $id, int $kedaluwarsa, int $terkirim, int $kirimUlang): array
-    {
-        return [
-            'id' => strtolower($id),
-            'kedaluwarsa_pada' => now()->setTimestamp($kedaluwarsa),
-            'kirim_ulang_tersedia_pada' => now()->setTimestamp($terkirim)->addSeconds(self::jedaKirimUlang()),
-            'sisa_kirim_ulang' => max(0, self::maksKirimUlang() - $kirimUlang),
-        ];
-    }
-
-    /**
      * Deskriptor dari baris tantangan sungguhan; sudah dipakai/hangus/kedaluwarsa -> deskriptorMati.
      *
      * @return array{id: string, kedaluwarsa_pada: Carbon, kirim_ulang_tersedia_pada: Carbon, sisa_kirim_ulang: int}
@@ -805,12 +625,12 @@ class MasukWebService
             return $this->deskriptorMati($tantangan->id);
         }
 
-        return $this->deskriptor(
-            $tantangan->id,
-            $tantangan->kedaluwarsa_pada->getTimestamp(),
-            $tantangan->terkirim_pada->getTimestamp(),
-            $tantangan->kirim_ulang,
-        );
+        return [
+            'id' => strtolower($tantangan->id),
+            'kedaluwarsa_pada' => now()->setTimestamp($tantangan->kedaluwarsa_pada->getTimestamp()),
+            'kirim_ulang_tersedia_pada' => now()->setTimestamp($tantangan->terkirim_pada->getTimestamp())->addSeconds(self::jedaKirimUlang()),
+            'sisa_kirim_ulang' => max(0, self::maksKirimUlang() - $tantangan->kirim_ulang),
+        ];
     }
 
     /**
@@ -866,112 +686,4 @@ class MasukWebService
     }
 
     // ------------------------------------------------------------------ pesan bot
-
-    private function kirimKodeNanti(User $user, TantanganToken $tantangan, string $kode, ?string $label): void
-    {
-        $chatId = (int) $user->telegram_id;
-        $tantanganId = $tantangan->id;
-        $kirimUlang = $tantangan->kirim_ulang;
-        $teks = $this->teksKode($kode, $label);
-
-        defer(function () use ($user, $chatId, $tantanganId, $kirimUlang, $teks): void {
-            try {
-                $this->bot->sendMessage($chatId, $teks, [
-                    'protect_content' => true,
-                    'reply_markup' => ['inline_keyboard' => [[
-                        ['text' => 'Bukan saya', 'callback_data' => self::dataBukanSaya($tantanganId, $chatId)],
-                    ]]],
-                ]);
-            } catch (Throwable $e) {
-                TantanganToken::query()->whereKey($tantanganId)->update(['hangus_pada' => now(), 'payload' => null]);
-                Log::warning('auth.web: gagal mengirim kode lewat bot.', [
-                    'user_id' => $user->getKey(),
-                    'kode_galat' => $e instanceof TelegramApiException ? $e->errorCode : null,
-                ]);
-                AuditAuth::catat($user, AuditAuth::WEB_KODE_GAGAL_KIRIM, ['kirim_ulang' => $kirimUlang]);
-
-                return;
-            }
-
-            AuditAuth::catat($user, AuditAuth::WEB_KODE_DIKIRIM, ['kirim_ulang' => $kirimUlang]);
-        });
-    }
-
-    private function kabariLoginNanti(User $user, ?string $label, bool $browserTepercaya = false): void
-    {
-        if ($user->telegram_id === null) {
-            return;
-        }
-
-        $chatId = (int) $user->telegram_id;
-        $jam = self::jamBukanSaya();
-        $teks = ($browserTepercaya ? 'Login web SiGAP SPPG dari browser tepercaya (tanpa kode) berhasil: ' : 'Login web SiGAP SPPG berhasil dari ')
-            .self::label($label).' pada '.self::waktuWib().".\n\n"
-            ."Bukan Anda? Tekan \"Bukan saya\" (berlaku {$jam} jam) untuk mengeluarkan SEMUA sesi web akun Anda dan mencabut "
-            .'browser tepercaya, lalu segera ganti password lewat Mini App SiGAP dan hubungi Admin.';
-
-        defer(function () use ($user, $chatId, $teks): void {
-            // R04-4 (#88): token tombol sekali pakai + kedaluwarsa (baris tantangan_tokens, tanpa kode).
-            $token = $this->buatTokenBukanSaya($user);
-
-            try {
-                $this->bot->sendMessage($chatId, $teks, [
-                    'reply_markup' => ['inline_keyboard' => [[
-                        ['text' => 'Bukan saya', 'callback_data' => self::dataBukanSayaLogin($token->id, $chatId)],
-                    ]]],
-                ]);
-            } catch (Throwable $e) {
-                TantanganToken::query()->whereKey($token->id)->update(['hangus_pada' => now()]);
-                Log::warning('auth.web: gagal mengirim notifikasi login web.', [
-                    'user_id' => $user->getKey(),
-                    'kode_galat' => $e instanceof TelegramApiException ? $e->errorCode : null,
-                ]);
-            }
-        });
-    }
-
-    private function buatTokenBukanSaya(User $user): TantanganToken
-    {
-        $token = new TantanganToken;
-        $token->forceFill([
-            'id' => $token->newUniqueId(),
-            'user_id' => $user->getKey(),
-            'personal_access_token_id' => null,
-            'tujuan' => TantanganToken::TUJUAN_BUKAN_SAYA_WEB,
-            // Tidak ada kode/perangkat: hash acak agar kolom wajib terisi tanpa nilai yang dapat dicocokkan.
-            'device_hash' => hash('sha256', random_bytes(32)),
-            'kode_hash' => hash('sha256', random_bytes(32)),
-            'percobaan' => 0,
-            'kirim_ulang' => 0,
-            'terkirim_pada' => now(),
-            'kedaluwarsa_pada' => now()->addHours(self::jamBukanSaya()),
-            'payload' => null,
-        ])->save();
-
-        return $token;
-    }
-
-    private function teksKode(string $kode, ?string $label): string
-    {
-        $menit = max(1, (int) config('kredensial.token.berlaku_menit', 5));
-        $domain = SesiWeb::originDiizinkan() ?? 'situs resmi SiGAP';
-
-        return "Kode MASUK WEB SiGAP: {$kode}\n\n"
-            .'Ada permintaan masuk ke SiGAP lewat browser ('.self::label($label).') pada '.self::waktuWib().".\n"
-            ."Masukkan kode ini HANYA di {$domain}. Berlaku {$menit} menit dan hanya sekali pakai.\n"
-            ."Jangan berikan kode ini kepada siapa pun, termasuk Admin.\n\n"
-            .'Bukan Anda yang mencoba masuk? Tekan "Bukan saya" (semua sesi web akun Anda ikut dikeluarkan), lalu segera ubah password lewat Mini App SiGAP dan hubungi Admin.';
-    }
-
-    private static function label(?string $label): string
-    {
-        $label = $label === null ? '' : trim($label);
-
-        return $label === '' ? 'Browser' : $label;
-    }
-
-    private static function waktuWib(): string
-    {
-        return now()->copy()->setTimezone('Asia/Jakarta')->format('d-m-Y H.i').' WIB';
-    }
 }

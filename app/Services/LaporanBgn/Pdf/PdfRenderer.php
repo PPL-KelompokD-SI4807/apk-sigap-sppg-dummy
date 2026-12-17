@@ -8,12 +8,6 @@ namespace App\Services\LaporanBgn\Pdf;
  */
 interface PdfRenderer
 {
-    /**
-     * Tulis PDF satu laporan ke berkas $tujuan.
-     *
-     * @param  array<string, mixed>  $laporan  keluaran LaporanBgnService::susun()
-     * @param  iterable<array{label: string, jpeg: string|null}>  $bukti  foto nota (JPEG sudah diperkecil), dibaca satu per satu
-     * @param  array{bukti_dilewati?: int}  $opsi
-     */
-    public function render(array $laporan, iterable $bukti, string $tujuan, array $opsi = []): void;
+    /** Tulis PDF satu laporan ke berkas tujuan. */
+    public function render(IsiRenderPdf $isi, TujuanRenderPdf $tujuan): void;
 }

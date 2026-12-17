@@ -14,21 +14,13 @@ use App\Models\StandarGizi;
 
 class MenuGiziTest extends GrupBTestCase
 {
-    private function payload(array $override = []): array
-    {
-        return array_merge([
-            'nama_menu' => 'Nasi Ayam Sayur Bayam', 'kelompok_sasaran' => 'siswa', 'tanggal_sajian' => '2026-11-02',
-            'siklus' => 'Siklus 1', 'energi_kkal' => 620, 'protein_g' => 22, 'lemak_g' => 18, 'karbohidrat_g' => 90, 'serat_g' => 7,
-        ], $override);
-    }
-
     public function test_ahli_gizi_crud_menu_dengan_komposisi(): void
     {
         $beras = BahanBaku::factory()->create(['sppg_id' => $this->sppgA->id, 'nama' => 'Beras']);
         $ayam = BahanBaku::factory()->create(['sppg_id' => $this->sppgA->id, 'nama' => 'Ayam']);
         $this->login(Role::AhliGizi);
 
-        $id = $this->postJson('/api/v1/menu-gizi', $this->payload(['bahan' => [
+        $id = $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['bahan' => [
             ['bahan_baku_id' => $beras->id, 'gram_per_porsi' => 120],
             ['bahan_baku_id' => $ayam->id, 'gram_per_porsi' => 60.5],
         ]]))->assertCreated()
@@ -39,9 +31,9 @@ class MenuGiziTest extends GrupBTestCase
 
         $this->getJson("/api/v1/menu-gizi/{$id}")->assertOk()->assertJsonPath('data.nama_menu', 'Nasi Ayam Sayur Bayam')->assertJsonPath('data.kelompok_sasaran_label', 'Siswa');
         $this->patchJson("/api/v1/menu-gizi/{$id}", ['nama_menu' => 'Nasi Ayam Bayam'])->assertOk()->assertJsonPath('data.nama_menu', 'Nasi Ayam Bayam')->assertJsonCount(2, 'data.bahan');
-        $this->putJson("/api/v1/menu-gizi/{$id}", $this->payload(['bahan' => [['bahan_baku_id' => $beras->id, 'gram_per_porsi' => 150]]]))
+        $this->putJson("/api/v1/menu-gizi/{$id}", $this->payloadMenu(['bahan' => [['bahan_baku_id' => $beras->id, 'gram_per_porsi' => 150]]]))
             ->assertOk()->assertJsonCount(1, 'data.bahan')->assertJsonPath('data.bahan.0.gram_per_porsi', 150);
-        $this->putJson("/api/v1/menu-gizi/{$id}", $this->payload(['bahan' => []]))->assertOk()->assertJsonCount(0, 'data.bahan');
+        $this->putJson("/api/v1/menu-gizi/{$id}", $this->payloadMenu(['bahan' => []]))->assertOk()->assertJsonCount(0, 'data.bahan');
         $this->deleteJson("/api/v1/menu-gizi/{$id}")->assertNoContent();
         $this->assertSoftDeleted('menus', ['id' => $id]);
         $this->getJson("/api/v1/menu-gizi/{$id}")->assertNotFound();
@@ -54,11 +46,11 @@ class MenuGiziTest extends GrupBTestCase
         $this->login(Role::AhliGizi);
 
         $this->postJson('/api/v1/menu-gizi', [])->assertUnprocessable()->assertJsonValidationErrors(['nama_menu', 'kelompok_sasaran']);
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['kelompok_sasaran' => 'hewan']))->assertUnprocessable()->assertJsonValidationErrors(['kelompok_sasaran']);
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['energi_kkal' => -5]))->assertUnprocessable()->assertJsonValidationErrors(['energi_kkal']);
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['bahan' => [['bahan_baku_id' => $bahanB->id, 'gram_per_porsi' => 10]]]))->assertUnprocessable()->assertJsonValidationErrors(['bahan.0.bahan_baku_id']);
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['bahan' => [['bahan_baku_id' => $bahanA->id, 'gram_per_porsi' => 0]]]))->assertUnprocessable()->assertJsonValidationErrors(['bahan.0.gram_per_porsi']);
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['bahan' => [
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['kelompok_sasaran' => 'hewan']))->assertUnprocessable()->assertJsonValidationErrors(['kelompok_sasaran']);
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['energi_kkal' => -5]))->assertUnprocessable()->assertJsonValidationErrors(['energi_kkal']);
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['bahan' => [['bahan_baku_id' => $bahanB->id, 'gram_per_porsi' => 10]]]))->assertUnprocessable()->assertJsonValidationErrors(['bahan.0.bahan_baku_id']);
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['bahan' => [['bahan_baku_id' => $bahanA->id, 'gram_per_porsi' => 0]]]))->assertUnprocessable()->assertJsonValidationErrors(['bahan.0.gram_per_porsi']);
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['bahan' => [
             ['bahan_baku_id' => $bahanA->id, 'gram_per_porsi' => 10], ['bahan_baku_id' => $bahanA->id, 'gram_per_porsi' => 20],
         ]]))->assertUnprocessable()->assertJsonValidationErrors(['bahan.0.bahan_baku_id', 'bahan.1.bahan_baku_id']);
         $this->assertSame(0, Menu::query()->count());
@@ -72,15 +64,15 @@ class MenuGiziTest extends GrupBTestCase
             $this->login($role);
             $this->getJson('/api/v1/menu-gizi')->assertOk();
             $this->getJson("/api/v1/menu-gizi/{$menu->id}")->assertOk();
-            $this->postJson('/api/v1/menu-gizi', $this->payload())->assertForbidden();
-            $this->putJson("/api/v1/menu-gizi/{$menu->id}", $this->payload())->assertForbidden();
+            $this->postJson('/api/v1/menu-gizi', $this->payloadMenu())->assertForbidden();
+            $this->putJson("/api/v1/menu-gizi/{$menu->id}", $this->payloadMenu())->assertForbidden();
             $this->deleteJson("/api/v1/menu-gizi/{$menu->id}")->assertForbidden();
             $this->postJson('/api/v1/menu-gizi/standar-gizi', [])->assertForbidden();
         }
 
         $this->login(Role::Relawan, null, RelawanUnit::Distribusi);
         $this->getJson('/api/v1/menu-gizi')->assertOk();
-        $this->postJson('/api/v1/menu-gizi', $this->payload())->assertForbidden();
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu())->assertForbidden();
 
         $this->login(Role::Akuntan);
         $this->getJson('/api/v1/menu-gizi')->assertForbidden();
@@ -98,7 +90,7 @@ class MenuGiziTest extends GrupBTestCase
 
         $this->login(Role::AhliGizi);
         $this->getJson("/api/v1/menu-gizi/{$milikB->id}")->assertNotFound();
-        $this->putJson("/api/v1/menu-gizi/{$milikB->id}", $this->payload())->assertNotFound();
+        $this->putJson("/api/v1/menu-gizi/{$milikB->id}", $this->payloadMenu())->assertNotFound();
         $this->deleteJson("/api/v1/menu-gizi/{$milikB->id}")->assertNotFound();
         $this->getJson("/api/v1/menu-gizi/{$milikB->id}/ringkasan-gizi")->assertNotFound();
         $this->getJson('/api/v1/menu-gizi')->assertOk()->assertJsonCount(1, 'data');
@@ -129,7 +121,7 @@ class MenuGiziTest extends GrupBTestCase
         $beras = BahanBaku::factory()->create(['sppg_id' => $this->sppgA->id, 'nama' => 'Beras', 'satuan' => 'kg']);
         $this->login(Role::AhliGizi);
 
-        $res = $this->postJson('/api/v1/menu-gizi', $this->payload(['protein_g' => 15, 'lemak_g' => 40, 'bahan' => [['bahan_baku_id' => $beras->id, 'gram_per_porsi' => 100]]]))
+        $res = $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['protein_g' => 15, 'lemak_g' => 40, 'bahan' => [['bahan_baku_id' => $beras->id, 'gram_per_porsi' => 100]]]))
             ->assertCreated();
         $res->assertJsonCount(2, 'data.peringatan_gizi');
         $kolom = collect($res->json('data.peringatan_gizi'))->keyBy('kolom');
@@ -146,7 +138,7 @@ class MenuGiziTest extends GrupBTestCase
             ->assertJsonPath('data.standar.kelompok_sasaran', 'siswa')
             ->assertJsonCount(2, 'data.peringatan');
 
-        $sesuai = Menu::factory()->gizi(600, 20, 18, 90, 8)->create(['sppg_id' => $this->sppgA->id, 'kelompok_sasaran' => 'siswa']);
+        $sesuai = Menu::factory()->gizi(['energi' => 600, 'protein' => 20, 'lemak' => 18, 'karbo' => 90, 'serat' => 8])->create(['sppg_id' => $this->sppgA->id, 'kelompok_sasaran' => 'siswa']);
         $this->getJson("/api/v1/menu-gizi/{$sesuai->id}/ringkasan-gizi")->assertOk()->assertJsonPath('data.sesuai_standar', true)->assertJsonPath('data.peringatan', []);
 
         $balita = Menu::factory()->create(['sppg_id' => $this->sppgA->id, 'kelompok_sasaran' => 'balita']);
@@ -194,8 +186,8 @@ class MenuGiziTest extends GrupBTestCase
         $salahModul = AiDraft::factory()->create(['sppg_id' => $this->sppgA->id, 'user_id' => $user->id, 'module' => 'pengeluaran']);
         $this->masukPenuh($user);
 
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['ai_draft_id' => $salahModul->uuid]))->assertUnprocessable()->assertJsonValidationErrors(['ai_draft_id']);
-        $this->postJson('/api/v1/menu-gizi', $this->payload(['ai_draft_id' => $draf->uuid]))->assertCreated();
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['ai_draft_id' => $salahModul->uuid]))->assertUnprocessable()->assertJsonValidationErrors(['ai_draft_id']);
+        $this->postJson('/api/v1/menu-gizi', $this->payloadMenu(['ai_draft_id' => $draf->uuid]))->assertCreated();
         $this->assertSame(StatusAiDraft::Confirmed, $draf->fresh()->status);
     }
 }

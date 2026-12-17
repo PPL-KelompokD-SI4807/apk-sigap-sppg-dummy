@@ -6,6 +6,7 @@ use App\Enums\KategoriKeluhan;
 use App\Enums\PrioritasKeluhan;
 use App\Enums\StatusKeluhan;
 use App\Enums\SumberKeluhan;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Lampiran\AturanLampiranIds;
 use App\Models\FeedbackKeluhan;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class UpdateKeluhanRequest extends FormRequest
 {
+    use HasAiDraftId;
+
     public function authorize(): bool
     {
         return $this->user()?->can('update', $this->route('keluhan')) ?? false;
@@ -32,7 +35,7 @@ class UpdateKeluhanRequest extends FormRequest
         $rules = [
             'status' => ['sometimes', 'required', Rule::enum(StatusKeluhan::class)],
             'tindak_lanjut' => ['sometimes', 'nullable', 'string', 'max:2000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ] + AturanLampiranIds::untuk('keluhan');
 
         if ($this->user()?->isAdmin()) {

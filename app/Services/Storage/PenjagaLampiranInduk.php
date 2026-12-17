@@ -53,7 +53,7 @@ class PenjagaLampiranInduk
     private function jagaPembelian(PembelianBahan $pembelian): void
     {
         if (! $pembelian->status->bisaDiubah()) {
-            throw GalatAuth::respons(409, self::ALASAN_PEMBELIAN_FINAL, 'Pembelian sudah diverifikasi; nota tidak dapat ditambah.');
+            throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_PEMBELIAN_FINAL, 'Pembelian sudah diverifikasi; nota tidak dapat ditambah.'));
         }
 
         $pembelian->forceFill(['versi' => (int) $pembelian->versi + 1])->save();
@@ -62,11 +62,11 @@ class PenjagaLampiranInduk
     private function jagaPengeluaran(Pengeluaran $pengeluaran): void
     {
         if ($pengeluaran->pembelian_bahan_id !== null) {
-            throw GalatAuth::respons(409, self::ALASAN_DARI_PEMBELIAN, 'Pengeluaran ini berasal dari pembelian bahan terverifikasi; lampiran tidak dapat ditambah.');
+            throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_DARI_PEMBELIAN, 'Pengeluaran ini berasal dari pembelian bahan terverifikasi; lampiran tidak dapat ditambah.'));
         }
 
         if ($pengeluaran->status_persetujuan === StatusPersetujuanPengeluaran::Disetujui) {
-            throw GalatAuth::respons(409, self::ALASAN_SUDAH_DISETUJUI, 'Pengeluaran sudah disetujui. Ubah nominal/tanggal/kategori/nota agar diajukan ulang ke investor sebelum menambah lampiran.');
+            throw GalatAuth::respons(GalatAuth::inti(409, self::ALASAN_SUDAH_DISETUJUI, 'Pengeluaran sudah disetujui. Ubah nominal/tanggal/kategori/nota agar diajukan ulang ke investor sebelum menambah lampiran.'));
         }
 
         $baru = (int) $pengeluaran->versi + 1;

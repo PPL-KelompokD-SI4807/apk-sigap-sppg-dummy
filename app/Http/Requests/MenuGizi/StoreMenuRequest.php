@@ -3,6 +3,7 @@
 namespace App\Http\Requests\MenuGizi;
 
 use App\Enums\KelompokSasaran;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\Menu;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Rule;
 /** Aturan menu + komposisi (satu sumber; dipakai juga untuk dry-run draf Agen AI). */
 class StoreMenuRequest extends FormRequest
 {
+    use HasAiDraftId;
+
     /** Policy dicek sebelum validasi agar peran tanpa hak mendapat 403 (bukan 422). */
     public function authorize(): bool
     {
@@ -46,7 +49,7 @@ class StoreMenuRequest extends FormRequest
                 Rule::exists('bahan_bakus', 'id')->where('sppg_id', $this->sppgId())->whereNull('deleted_at'),
             ],
             'bahan.*.gram_per_porsi' => ['required', 'numeric', 'gt:0', 'max:100000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Keuangan;
 
 use App\Enums\KategoriPengeluaran;
 use App\Enums\SubKategoriPengeluaran;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Models\Pengeluaran;
 use Closure;
 use Illuminate\Validation\Rule;
@@ -14,6 +15,8 @@ use Illuminate\Validation\Rule;
  */
 trait AturanKeuangan
 {
+    use HasAiDraftId;
+
     public const NOMINAL_MAKS = 9_999_999_999_999;
 
     /** @return list<mixed> */
@@ -41,7 +44,7 @@ trait AturanKeuangan
             'no_referensi' => ['sometimes', 'nullable', 'string', 'max:50'],
             'catatan' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'bukti' => $this->aturanBerkas(),
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 
@@ -62,7 +65,7 @@ trait AturanKeuangan
             'pemasok_id' => ['sometimes', 'nullable', 'integer', $milikSppg('pemasoks')],
             'pencairan_dana_id' => ['sometimes', 'nullable', 'integer', $milikSppg('pencairan_danas')],
             'nota' => $this->aturanBerkas(),
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
+            ...$this->aiDraftRules(),
         ];
     }
 

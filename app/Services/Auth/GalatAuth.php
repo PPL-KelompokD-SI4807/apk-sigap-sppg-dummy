@@ -82,31 +82,36 @@ final class GalatAuth
         return [['message' => self::PESAN_TIDAK_TERAUTENTIKASI], []];
     }
 
+    /** Inti galat: status HTTP, kode alasan mesin, pesan pengguna. */
+    public static function inti(int $status, string $alasan, string $message): IntiGalatAuth
+    {
+        return new IntiGalatAuth($status, $alasan, $message);
+    }
+
     /**
+     * Detail galat opsional.
+     *
      * @param  array<string, list<string>>|null  $errors
      * @param  array<string, mixed>  $tambahan
      * @param  array<string, string>  $headers
      */
-    public static function respons(int $status, string $alasan, string $message, ?array $errors = null, array $tambahan = [], array $headers = []): HttpResponseException
+    public static function detail(?array $errors = null, array $tambahan = [], array $headers = []): DetailGalatAuth
     {
-        $body = ['message' => $message];
+        return new DetailGalatAuth($errors, $tambahan, $headers);
+    }
 
-        if ($errors !== null) {
-            $body['errors'] = $errors;
-        }
+    public static function respons(IntiGalatAuth $inti, ?DetailGalatAuth $detail = null): HttpResponseException
+    {
+        $detail ??= self::detail();
 
-        $body['alasan'] = $alasan;
-
-        return new HttpResponseException(response()->json($body + $tambahan, $status, $headers + [
-            'Cache-Control' => 'no-store, private',
-        ]));
+        return new HttpResponseException(response()->json($inti->badan($detail) + $detail->tambahan, $inti->status, $detail->headersAkhir()));
     }
 
     public static function kredensialSalah(int $sisa): HttpResponseException
     {
         $pesan = 'Username/no telepon atau password salah.';
 
-        return self::respons(422, self::KREDENSIAL_SALAH, $pesan, ['identitas' => [$pesan]], ['sisa_percobaan' => $sisa]);
+        return self::respons(self::inti(422, self::KREDENSIAL_SALAH, $pesan), self::detail(errors: ['identitas' => [$pesan]], tambahan: ['sisa_percobaan' => $sisa]));
     }
 
     public static function terkunci(Carbon $sampai): HttpResponseException
@@ -114,28 +119,29 @@ final class GalatAuth
         $detik = max(1, (int) ceil(now()->diffInSeconds($sampai, true)));
         $menit = max(1, (int) ceil($detik / 60));
 
-        return self::respons(
+        return self::respons(self::inti(
             429,
             self::TERKUNCI,
-            "Terlalu banyak percobaan masuk yang salah. Akun dikunci sementara, coba lagi dalam {$menit} menit.",
+            "Terlalu banyak percobaan masuk yang salah. Akun dikunci sementara, coba lagi dalam {$menit} menit."
+        ), self::detail(
             tambahan: ['terkunci_sampai' => $sampai->toIso8601String()],
-            headers: ['Retry-After' => (string) $detik],
-        );
+            headers: ['Retry-After' => (string) $detik]
+        ));
     }
 
     public static function perluAktivasi(): HttpResponseException
     {
-        return self::respons(409, self::PERLU_AKTIVASI, 'Akun belum diaktivasi. Atur username dan password terlebih dahulu.', tambahan: ['langkah' => 'aktivasi']);
+        return self::respons(self::inti(409, self::PERLU_AKTIVASI, 'Akun belum diaktivasi. Atur username dan password terlebih dahulu.'), self::detail(tambahan: ['langkah' => 'aktivasi']));
     }
 
     public static function sudahAktivasi(): HttpResponseException
     {
-        return self::respons(409, self::SUDAH_AKTIVASI, 'Akun sudah memiliki password. Gunakan Masuk, atau hubungi Admin bila lupa password.', tambahan: ['langkah' => 'masuk']);
+        return self::respons(self::inti(409, self::SUDAH_AKTIVASI, 'Akun sudah memiliki password. Gunakan Masuk, atau hubungi Admin bila lupa password.'), self::detail(tambahan: ['langkah' => 'masuk']));
     }
 
     /** @param array<string, mixed> $tambahan */
     public static function token(string $alasan, string $message, array $tambahan = []): HttpResponseException
     {
-        return self::respons(422, $alasan, $message, ['kode' => [$message]], $tambahan);
+        return self::respons(self::inti(422, $alasan, $message), self::detail(errors: ['kode' => [$message]], tambahan: $tambahan));
     }
 }

@@ -88,7 +88,7 @@ class LihatSubKategoriLaporanBgnTool extends ReadTool
         $periode = $tanggal !== null ? ['tanggal' => $tanggal] : ['bulan' => $bulan ?? CarbonImmutable::now($zona)->format('Y-m')];
         $sppgId = $this->sppgTujuan($user, isset($arguments['sppg']) ? (string) $arguments['sppg'] : null);
 
-        $jalankan = fn (): array => $this->susun($user, $sppgId, $jenis, $periode, $zona);
+        $jalankan = fn (): array => $this->susun($user, ['sppgId' => $sppgId, 'jenis' => $jenis, 'periode' => $periode, 'zona' => $zona]);
 
         // Investor: SPPG aktif ditimpa ke SPPG miliknya yang dipilih (SppgAktif::untuk memvalidasi pivot) agar
         // LaporanBgnPolicy dan SppgScope memakai SPPG yang sama. Peran lain: SPPG aktif sudah = SPPG tujuan.
@@ -96,15 +96,20 @@ class LihatSubKategoriLaporanBgnTool extends ReadTool
     }
 
     /**
-     * @param  array<string, string>  $periode
+     * @param  array{sppgId: int, jenis: JenisLaporanBgn, periode: array<string, string>, zona: string}  $konteks
      * @return array<string, mixed>
      *
      * @throws AuthorizationException
      */
-    private function susun(User $user, int $sppgId, JenisLaporanBgn $jenis, array $periode, string $zona): array
+    private function susun(User $user, array $konteks): array
     {
+        $sppgId = $konteks['sppgId'];
+        $jenis = $konteks['jenis'];
+        $periode = $konteks['periode'];
+        $zona = $konteks['zona'];
+
         // Form Request REST yang sama: authorize (LaporanBgnPolicy::lihat, sebelum validasi) + rules + after.
-        $cek = app(DraftValidator::class)->validate(LaporanBgnRequest::class, $periode + ['sppg_id' => $sppgId], $user, ['jenis' => $jenis->value]);
+        $cek = app(DraftValidator::class)->validate(LaporanBgnRequest::class, $periode + ['sppg_id' => $sppgId], $user, ['routeParameters' => ['jenis' => $jenis->value]]);
 
         if (! $cek->authorized) {
             throw new AuthorizationException('Laporan BGN ini tidak dapat diakses.');

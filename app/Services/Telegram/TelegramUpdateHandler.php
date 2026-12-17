@@ -265,10 +265,12 @@ class TelegramUpdateHandler
         }
 
         // R06a-S-07: investor (sppg_id null) tidak lintas SPPG; SPPG aktif dipilih lewat tombol Pilih SPPG.
+        $kueriSppg = Sppg::query()->withoutGlobalScopes();
+        $namaSppg = $user->sppg_id === null ? null : $kueriSppg->whereKey($user->sppg_id)->value('nama');
         $sppg = match (true) {
             $user->role === Role::Investor => 'SPPG milik Anda',
             $user->sppg_id === null => 'semua SPPG',
-            default => (string) (Sppg::query()->withoutGlobalScopes()->whereKey($user->sppg_id)->value('nama') ?? 'SPPG Anda'),
+            default => (string) ($namaSppg ?? 'SPPG Anda'),
         };
         $unit = $user->unit !== null ? ' unit '.$user->unit->label() : '';
 

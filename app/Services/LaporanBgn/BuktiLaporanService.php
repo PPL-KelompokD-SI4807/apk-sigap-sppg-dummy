@@ -10,7 +10,6 @@ use App\Models\Sppg;
 use App\Models\User;
 use App\Services\LaporanBgn\Pdf\Teks;
 use App\Services\Storage\SecureUploadService;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -33,8 +32,9 @@ class BuktiLaporanService
     /**
      * @return array{items: list<array{label: string, lampiran: Lampiran}>, dilewati: int}
      */
-    public function kumpulkan(JenisLaporanBgn $jenis, Sppg $sppg, CarbonImmutable $awal, CarbonImmutable $akhir, User $pengguna): array
+    public function kumpulkan(JenisLaporanBgn $jenis, Sppg $sppg, PeriodeLaporan $periode, User $pengguna): array
     {
+        [$awal, $akhir] = $periode->rentang();
         if ($pengguna->isInvestor() || ! in_array($jenis, [JenisLaporanBgn::Harian, JenisLaporanBgn::BulananAnggaran], true)) {
             return ['items' => [], 'dilewati' => 0];
         }
@@ -46,7 +46,7 @@ class BuktiLaporanService
             return ['items' => [], 'dilewati' => 0];
         }
 
-        $nomorBaris = $jenis === JenisLaporanBgn::BulananAnggaran ? $this->nomorBaris($sppgId, $awal, $akhir, $pengeluaran) : [];
+        $nomorBaris = $jenis === JenisLaporanBgn::BulananAnggaran ? $this->nomorBaris($sppgId, $periode, $pengeluaran) : [];
         $lampiran = $this->lampiranPengeluaran($sppgId, $pengeluaran);
         $items = [];
         $urut = 0;
@@ -130,9 +130,9 @@ class BuktiLaporanService
      * @param  Collection<int, Pengeluaran>  $pengeluaran
      * @return array<int, int> id pengeluaran => nomor baris
      */
-    private function nomorBaris(int $sppgId, CarbonImmutable $awal, CarbonImmutable $akhir, Collection $pengeluaran): array
+    private function nomorBaris(int $sppgId, PeriodeLaporan $periode, Collection $pengeluaran): array
     {
-        $no = 1 + $this->keuangan->pencairan($sppgId, $awal, $akhir)->count();
+        $no = 1 + $this->keuangan->pencairan($sppgId, ...$periode->rentang())->count();
         $peta = [];
 
         foreach ([RingkasanKeuanganService::BB, RingkasanKeuanganService::OPS, RingkasanKeuanganService::INSENTIF] as $kelompok) {

@@ -11,26 +11,21 @@ class Pbi07PemasokTest extends KasusDusk
 {
     public function test_pencarian_pemasok_memfilter_daftar_dan_membuka_kontak_yang_tepat(): void
     {
-        $pemasok = Pemasok::factory()->create([
-            'sppg_id' => $this->sppg->id,
+        $pemasok = $this->buat(Pemasok::factory(), [
             'nama' => 'Pemasok Dusk Anggrek',
             'jenis_bahan' => 'Beras organik',
             'kontak' => '0812-0000-0011',
         ]);
-        Pemasok::factory()->create(['sppg_id' => $this->sppg->id, 'nama' => 'Pemasok Dusk Melati']);
+        $this->buat(Pemasok::factory(), ['nama' => 'Pemasok Dusk Melati']);
 
-        $this->browse(function (Browser $browser) use ($pemasok): void {
-            $this->masuk($browser);
+        $this->jelajahi(function (Browser $browser) use ($pemasok): void {
             $this->buka($browser, '/pemasok')
                 ->waitForTextIn('.pager', '2 data')
                 ->type('input[type="search"]', 'Anggrek')
                 ->waitForTextIn('.pager', '1 data')
                 ->assertSeeIn('.cards', 'Pemasok Dusk Anggrek')
-                ->assertDontSeeIn('.cards', 'Pemasok Dusk Melati')
-                ->click('.cards a[href="#/pemasok/'.$pemasok->id.'"]')
-                ->waitFor('.detail')
-                ->assertSeeIn('.detail', 'Beras organik')
-                ->assertSeeIn('.detail', '0812-0000-0011');
+                ->assertDontSeeIn('.cards', 'Pemasok Dusk Melati');
+            $this->klikKartu($browser, '/pemasok', $pemasok->id, 'Beras organik', '0812-0000-0011');
         });
     }
 }

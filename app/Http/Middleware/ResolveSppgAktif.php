@@ -48,13 +48,13 @@ class ResolveSppgAktif
                 'header' => self::potongHeader($request->headers->get(SppgAktif::HEADER)),
             ]);
 
-            throw GalatAuth::respons(403, SppgAktif::DITOLAK, 'SPPG yang dipilih tidak dapat Anda akses. Pilih ulang SPPG aktif.', tambahan: ['header' => SppgAktif::HEADER]);
+            throw GalatAuth::respons(GalatAuth::inti(403, SppgAktif::DITOLAK, 'SPPG yang dipilih tidak dapat Anda akses. Pilih ulang SPPG aktif.'), GalatAuth::detail(tambahan: ['header' => SppgAktif::HEADER]));
         }
 
         if ($alasan !== null && ! $request->routeIs(...self::TANPA_SPPG_AKTIF)) {
             throw $alasan === SppgAktif::BELUM_DIPILIH
-                ? GalatAuth::respons(409, SppgAktif::BELUM_DIPILIH, 'Pilih SPPG aktif terlebih dahulu.', tambahan: ['header' => SppgAktif::HEADER, 'langkah' => 'pilih_sppg'])
-                : GalatAuth::respons(403, SppgAktif::TANPA_SPPG, 'Akun Anda belum terhubung dengan SPPG mana pun. Hubungi Admin.');
+                ? GalatAuth::respons(GalatAuth::inti(409, SppgAktif::BELUM_DIPILIH, 'Pilih SPPG aktif terlebih dahulu.'), GalatAuth::detail(tambahan: ['header' => SppgAktif::HEADER, 'langkah' => 'pilih_sppg']))
+                : GalatAuth::respons(GalatAuth::inti(403, SppgAktif::TANPA_SPPG, 'Akun Anda belum terhubung dengan SPPG mana pun. Hubungi Admin.'));
         }
 
         return $next($request);

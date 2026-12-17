@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\Ai\Foto\FotoChatDitolak;
 use App\Services\Ai\Foto\PraprosesFotoChat;
 use App\Services\Ai\IntentParser;
+use App\Services\Ai\KonteksPrompt;
 use App\Services\Ai\Llm\LlmClient;
 use App\Services\Ai\Llm\LlmException;
 use App\Services\Ai\Llm\SupportsVision;
@@ -191,7 +192,9 @@ class UjiLlm extends Command
             try {
                 $allowed = $registry->forUser($user);
                 $schemas = ToolSelector::schemas($allowed, false);
-                $system = $parser->systemPromptText($label, 'SPPG Contoh', array_keys($allowed), str_repeat('0', 12));
+                $prompt = KonteksPrompt::buat(array_keys($allowed), str_repeat('0', 12));
+                $prompt->denganIdentitas($label, 'SPPG Contoh');
+                $system = $parser->systemPromptText($prompt);
                 $toolChars = mb_strlen((string) json_encode($schemas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
                 $row = [
                     $label,
@@ -206,7 +209,11 @@ class UjiLlm extends Command
                         ? $selector->selectFoto($allowed, '', $teks)
                         : $selector->select($allowed, $teks));
                     $row[] = count($forced->tools);
-                    $row[] = $forced->selectedTokens + TokenBudget::estimate($parser->systemPromptText($label, 'SPPG Contoh', array_keys($forced->tools), str_repeat('0', 12), $forced->otherModules, $foto));
+                    $prompt = KonteksPrompt::buat(array_keys($forced->tools), str_repeat('0', 12));
+                    $prompt->denganIdentitas($label, 'SPPG Contoh');
+                    $prompt->denganModulLain($forced->otherModules);
+                    $prompt->denganFoto($foto);
+                    $row[] = $forced->selectedTokens + TokenBudget::estimate($parser->systemPromptText($prompt));
                 }
 
                 $rows[] = $row;

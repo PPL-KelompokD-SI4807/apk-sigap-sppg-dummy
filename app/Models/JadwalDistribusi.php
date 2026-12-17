@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\StatusJadwalDistribusi;
 use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BagianDariJadwalProduksi;
+use App\Models\Concerns\BagianDariTitikLayanan;
 use App\Models\Concerns\BelongsToSppg;
 use App\Models\Concerns\Berversi;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,7 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class JadwalDistribusi extends Model
 {
-    use Auditable, BelongsToSppg, Berversi, HasFactory, Searchable, SoftDeletes;
+    use Auditable, BagianDariJadwalProduksi, BagianDariTitikLayanan, BelongsToSppg, Berversi, HasFactory, Searchable, SoftDeletes;
 
     protected $table = 'jadwal_distribusis';
 
@@ -47,16 +49,6 @@ class JadwalDistribusi extends Model
             'status' => StatusJadwalDistribusi::class,
             'notif_diterima_waktu' => 'datetime',
         ];
-    }
-
-    public function jadwalProduksi(): BelongsTo
-    {
-        return $this->belongsTo(JadwalProduksi::class);
-    }
-
-    public function titikLayanan(): BelongsTo
-    {
-        return $this->belongsTo(TitikLayanan::class);
     }
 
     public function armada(): BelongsTo

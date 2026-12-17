@@ -8,7 +8,9 @@ use App\Http\Requests\Jadwal\UpdateJadwalDistribusiRequest;
 use App\Http\Resources\Jadwal\JadwalDistribusiResource;
 use App\Models\JadwalDistribusi;
 use App\Services\Ai\AiDraftConfirmer;
+use App\Services\Ai\KonfirmasiDraf;
 use App\Services\Jadwal\DistributionScheduleService;
+use App\Support\PenghapusanDraf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -77,7 +79,7 @@ class JadwalDistribusiController extends ApiController
 
         $jadwal = DB::transaction(function () use ($request, $data): JadwalDistribusi {
             $jadwal = $this->distribusi->buat($request->user(), $data);
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, resource: 'distribusi');
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'resource' => 'distribusi']));
 
             return $jadwal;
         });
@@ -99,7 +101,7 @@ class JadwalDistribusiController extends ApiController
 
         $diubah = DB::transaction(function () use ($request, $jadwalDistribusi, $data): JadwalDistribusi {
             $diubah = $this->distribusi->perbarui($request->user(), $jadwalDistribusi, $data, $this->versi($data));
-            $this->draf->confirm($data['ai_draft_id'] ?? null, $request->user(), self::MODULE, $diubah->id, resource: 'distribusi');
+            $this->draf->confirm(new KonfirmasiDraf(['uuid' => $data['ai_draft_id'] ?? null, 'user' => $request->user(), 'module' => self::MODULE, 'targetId' => $diubah->id, 'resource' => 'distribusi']));
 
             return $diubah;
         });
@@ -110,7 +112,7 @@ class JadwalDistribusiController extends ApiController
     public function destroy(Request $request, JadwalDistribusi $jadwalDistribusi): Response
     {
         $this->authorize('delete', $jadwalDistribusi);
-        $this->hapusDenganDraf($request, 'jadwal', (int) $jadwalDistribusi->getKey(), fn () => $this->distribusi->hapus($jadwalDistribusi), 'distribusi');
+        $this->hapusDenganDraf($request, new PenghapusanDraf('jadwal', (int) $jadwalDistribusi->getKey(), 'distribusi'), fn () => $this->distribusi->hapus($jadwalDistribusi));
 
         return response()->noContent();
     }

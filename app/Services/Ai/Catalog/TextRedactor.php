@@ -14,6 +14,12 @@ final class TextRedactor
     /** Penanda pengganti data kontak/angka panjang pada teks bebas yang disamarkan. */
     public const REDACTED = '[disamarkan]';
 
+    /** Nama kolom/alias/jalur yang tidak pernah disajikan ke LLM (NFR-12, UU PDP). */
+    public const KOLOM_TERLARANG = '/(no_sim|telegram|chat_id|token|password|secret|(^|_)nik($|_)|(^|[._])path$|^path|hash|phone|telepon|no_hp|kontak|api_key|remember|lampiran|foto|berkas|latitude|longitude|catatan_alergi)/i';
+
+    /** Batas bawaan panjang teks yang disajikan ke LLM. */
+    public const MAKS_TEKS = 200;
+
     /**
      * Penanda bahwa deret kata berhuruf awal kapital sesudahnya adalah nama orang (sapaan, peran, kontak), mis.
      * "Bu Sartika", "kontak Budi", "a.n. Rina". Dicocokkan tanpa membedakan huruf besar/kecil.
@@ -91,6 +97,23 @@ final class TextRedactor
     public static function redactContact(string $value): string
     {
         return self::redactContactOrNull($value) ?? self::REDACTED;
+    }
+
+    /** Teks aman: tanpa karakter kontrol/tak terlihat & penanda blok data palsu, spasi dirapikan, dipotong. */
+    public static function teksAman(string $value, int $max = self::MAKS_TEKS): string
+    {
+        $teks = self::normalizeInvisible($value);
+        $teks = $teks === null ? null : preg_replace('/<\s*\/?\s*(?:data_pengguna|hasil_tool)[^>]*>/iu', '', $teks);
+        $teks = $teks === null ? null : preg_replace('/\s+/u', ' ', $teks);
+
+        // Fail-closed: kegagalan PCRE menghasilkan string kosong, bukan teks mentah.
+        if ($teks === null) {
+            return '';
+        }
+
+        $teks = trim($teks);
+
+        return mb_strlen($teks) > $max ? rtrim(mb_substr($teks, 0, $max)).'…' : $teks;
     }
 
     public static function kataUmum(string $kata): bool

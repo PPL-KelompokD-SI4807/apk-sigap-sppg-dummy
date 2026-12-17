@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\MenuGizi;
 
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\StandarGizi;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -9,14 +10,15 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin StandarGizi */
 class StandarGiziResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
         /** @var StandarGizi $s */
         $s = $this->resource;
         $data = [
-            'id' => $s->id,
-            'sppg_id' => $s->sppg_id,
+            ...$this->identitasSppg($s),
             'kelompok_sasaran' => $s->kelompok_sasaran?->value,
         ];
 

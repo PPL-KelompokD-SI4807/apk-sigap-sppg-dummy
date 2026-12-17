@@ -53,35 +53,8 @@ class SubKategoriOperasionalService
         $realisasi = $this->keuangan->realisasi($disetujui);
         $operasional = $disetujui->filter(fn (Pengeluaran $p) => RingkasanKeuanganService::kelompok($p) === RingkasanKeuanganService::OPS);
 
-        $transaksi = array_fill_keys(SubKategoriPengeluaran::values(), 0);
-        $lama = array_fill_keys(SubKategoriPengeluaran::values(), 0);
-        $belum = 0;
-        $belumLainLain = 0;
-        $nominalBelum = 0;
-
-        foreach ($operasional as $p) {
-            [$sub] = RingkasanKeuanganService::subOperasional($p);
-            $transaksi[$sub->value]++;
-
-            if (! $p->sub_kategori instanceof SubKategoriPengeluaran) {
-                $lama[$sub->value]++;
-                $belum++;
-                $nominalBelum += RingkasanKeuanganService::rupiah($p->nominal);
-                $belumLainLain += $sub === SubKategoriPengeluaran::LainLain ? 1 : 0;
-            }
-        }
-
-        $baris = [];
-
-        foreach (SubKategoriPengeluaran::cases() as $sub) {
-            $baris[] = [
-                'sub_kategori' => $sub->value,
-                'label' => $sub->label(),
-                'nominal' => $realisasi['per_sub'][$sub->value]['jumlah'],
-                'transaksi' => $transaksi[$sub->value],
-                'dari_kategori_lama' => $lama[$sub->value],
-            ];
-        }
+        [$transaksi, $lama, $belum, $belumLainLain, $nominalBelum] = $this->hitungKelengkapan($operasional);
+        $baris = $this->barisDari($realisasi, $transaksi, $lama);
 
         $jumlah = $operasional->count();
         $diajukan = $this->tanpaSubKategori($sppgId, $awal, $akhir, [StatusPersetujuanPengeluaran::Diajukan])->count();
@@ -122,6 +95,57 @@ class SubKategoriOperasionalService
         $hasil['belum_diisi_ada_lagi'] = $daftar->count() > $batas;
 
         return $hasil;
+    }
+
+    /**
+     * @param  iterable<Pengeluaran>  $operasional
+     * @return array{0: array<string, int>, 1: array<string, int>, 2: int, 3: int, 4: int}
+     *         [transaksi per sub, dari kategori lama per sub, belum diisi, belum diisi masuk lain-lain, nominal belum diisi]
+     */
+    private function hitungKelengkapan(iterable $operasional): array
+    {
+        $transaksi = array_fill_keys(SubKategoriPengeluaran::values(), 0);
+        $lama = array_fill_keys(SubKategoriPengeluaran::values(), 0);
+        $belum = 0;
+        $belumLainLain = 0;
+        $nominalBelum = 0;
+
+        foreach ($operasional as $p) {
+            [$sub] = RingkasanKeuanganService::subOperasional($p);
+            $transaksi[$sub->value]++;
+
+            if (! $p->sub_kategori instanceof SubKategoriPengeluaran) {
+                $lama[$sub->value]++;
+                $belum++;
+                $nominalBelum += RingkasanKeuanganService::rupiah($p->nominal);
+                $belumLainLain += $sub === SubKategoriPengeluaran::LainLain ? 1 : 0;
+            }
+        }
+
+        return [$transaksi, $lama, $belum, $belumLainLain, $nominalBelum];
+    }
+
+    /**
+     * @param  array<string, mixed>  $realisasi
+     * @param  array<string, int>  $transaksi
+     * @param  array<string, int>  $lama
+     * @return list<array{sub_kategori: string, label: string, nominal: int, transaksi: int, dari_kategori_lama: int}>
+     */
+    private function barisDari(array $realisasi, array $transaksi, array $lama): array
+    {
+        $baris = [];
+
+        foreach (SubKategoriPengeluaran::cases() as $sub) {
+            $baris[] = [
+                'sub_kategori' => $sub->value,
+                'label' => $sub->label(),
+                'nominal' => $realisasi['per_sub'][$sub->value]['jumlah'],
+                'transaksi' => $transaksi[$sub->value],
+                'dari_kategori_lama' => $lama[$sub->value],
+            ];
+        }
+
+        return $baris;
     }
 
     /** Uraian pengeluaran yang aman disajikan: disamarkan dulu, baru dibersihkan + dipotong (fail-closed di RecordPresenter). */

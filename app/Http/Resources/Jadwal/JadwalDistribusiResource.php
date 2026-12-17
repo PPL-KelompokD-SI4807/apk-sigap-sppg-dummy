@@ -4,6 +4,7 @@ namespace App\Http\Resources\Jadwal;
 
 use App\Enums\HasilMutu;
 use App\Enums\StatusJadwalDistribusi;
+use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\JadwalDistribusi;
 use App\Models\User;
 use App\Services\Distribusi\AturanCatatBukti;
@@ -15,6 +16,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin JadwalDistribusi */
 class JadwalDistribusiResource extends JsonResource
 {
+    use KolomDasar;
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -22,26 +25,9 @@ class JadwalDistribusiResource extends JsonResource
         $d = $this->resource;
 
         return [
-            'id' => $d->id,
-            'sppg_id' => $d->sppg_id,
+            ...$this->identitasSppg($d),
             'jadwal_produksi_id' => $d->jadwal_produksi_id,
-            'titik_layanan_id' => $d->titik_layanan_id,
-            'titik_layanan' => $this->whenLoaded('titikLayanan', fn () => $d->titikLayanan === null ? null : [
-                'id' => $d->titikLayanan->id,
-                'nama' => $d->titikLayanan->nama,
-            ]),
-            'armada_id' => $d->armada_id,
-            'armada' => $this->whenLoaded('armada', fn () => $d->armada === null ? null : [
-                'id' => $d->armada->id,
-                'plat_nomor' => $d->armada->plat_nomor,
-            ]),
-            'pengemudi_id' => $d->pengemudi_id,
-            'pengemudi' => $this->whenLoaded('pengemudi', fn () => $d->pengemudi === null ? null : [
-                'id' => $d->pengemudi->id,
-                'nama' => $d->pengemudi->nama,
-            ]),
-            'petugas_id' => $d->petugas_id,
-            'petugas' => $this->whenLoaded('petugas', fn () => $d->petugas?->name),
+            ...$this->relasi($d),
             'dibuat_oleh' => $d->getAttribute('dibuat_oleh'),
             'tanggal_distribusi' => $d->tanggal_distribusi?->toDateString(),
             'jam_berangkat' => $d->jam_berangkat === null ? null : substr((string) $d->jam_berangkat, 0, 5),
@@ -49,25 +35,45 @@ class JadwalDistribusiResource extends JsonResource
             'jumlah_porsi' => $d->jumlah_porsi,
             'status' => $d->status?->value,
             'status_label' => $d->status?->label(),
-            'layak_distribusi' => $this->when($d->relationLoaded('jadwalProduksi'), function () use ($d): bool {
-                $produksi = $d->jadwalProduksi;
-
-                if ($produksi === null) {
-                    return false;
-                }
-
-                $mutu = $produksi->relationLoaded('pemeriksaanTerbaru') ? $produksi->pemeriksaanTerbaru : $produksi->pemeriksaanMutuTerbaru();
-
-                return $mutu?->hasil === HasilMutu::Layak;
-            }),
+            'layak_distribusi' => $this->when($d->relationLoaded('jadwalProduksi'), fn () => $this->layakDistribusi($d)),
             'peringatan' => $this->peringatan($d),
             'notifikasi_pic' => $this->when($d->relationLoaded('notifikasiPerjalananTerakhir'), fn () => $this->notifikasiPic($d)),
             'catatan' => $d->catatan,
             'izin' => $this->izin($request, $d),
             'versi' => (int) $d->versi,
-            'created_at' => $d->created_at?->toIso8601String(),
-            'updated_at' => $d->updated_at?->toIso8601String(),
+            ...$this->capWaktu($d),
         ];
+    }
+
+    /** Relasi titik layanan, armada, pengemudi, dan petugas (hanya bila dimuat). */
+    private function relasi(JadwalDistribusi $d): array
+    {
+        return [
+            'titik_layanan_id' => $d->titik_layanan_id,
+            'titik_layanan' => $this->whenLoaded('titikLayanan', fn () => $this->referensiNama($d->titikLayanan)),
+            'armada_id' => $d->armada_id,
+            'armada' => $this->whenLoaded('armada', fn () => $d->armada === null ? null : [
+                'id' => $d->armada->id,
+                'plat_nomor' => $d->armada->plat_nomor,
+            ]),
+            'pengemudi_id' => $d->pengemudi_id,
+            'pengemudi' => $this->whenLoaded('pengemudi', fn () => $this->referensiNama($d->pengemudi)),
+            'petugas_id' => $d->petugas_id,
+            'petugas' => $this->whenLoaded('petugas', fn () => $d->petugas?->name),
+        ];
+    }
+
+    private function layakDistribusi(JadwalDistribusi $d): bool
+    {
+        $produksi = $d->jadwalProduksi;
+
+        if ($produksi === null) {
+            return false;
+        }
+
+        $mutu = $produksi->relationLoaded('pemeriksaanTerbaru') ? $produksi->pemeriksaanTerbaru : $produksi->pemeriksaanMutuTerbaru();
+
+        return $mutu?->hasil === HasilMutu::Layak;
     }
 
     /**

@@ -35,11 +35,6 @@ class CabutUndanganTool extends PenggunaDraftTool
         return null;
     }
 
-    protected function fields(): array
-    {
-        return ['properties' => [], 'required' => []];
-    }
-
     public function draftResource(): ?string
     {
         return 'undangan';
@@ -74,7 +69,7 @@ class CabutUndanganTool extends PenggunaDraftTool
 
     public function eksekusi(): ?SpesifikasiEksekusi
     {
-        return SpesifikasiEksekusi::rest('api.v1.pengguna.undangan.destroy', 'DELETE', 'invitation', bisaUbah: false);
+        return SpesifikasiEksekusi::rest('api.v1.pengguna.undangan.destroy', 'DELETE', ['parameterRute' => 'invitation', 'bisaUbah' => false]);
     }
 
     public function berbahaya(AiDraft $draft): bool

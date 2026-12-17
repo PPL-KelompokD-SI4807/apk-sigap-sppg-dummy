@@ -21,19 +21,57 @@ final class LayarUji implements LayarBaca
     /** @var list<array{layar: string, user: int, sppg: ?int}> */
     public static array $render = [];
 
-    /**
-     * @param  (Closure(User, ?int): bool)|null  $izinkan
-     * @param  (Closure(User, ?int): void)|null  $efek  efek samping di dalam render (mis. mencoba menulis)
-     */
+    private bool $butuhSppg = true;
+
+    private int $jeda = 0;
+
+    /** @var (Closure(User, ?int): bool)|null */
+    private ?Closure $izinkan = null;
+
+    /** @var (Closure(User, ?int): void)|null efek samping di dalam render (mis. mencoba menulis) */
+    private ?Closure $efek = null;
+
     public function __construct(
         private readonly string $id,
         private readonly ?string $modul,
         private readonly string $hak = self::HAK_BACA,
-        private readonly bool $butuhSppg = true,
-        private readonly int $jeda = 0,
-        private readonly ?Closure $izinkan = null,
-        private readonly ?Closure $efek = null,
     ) {}
+
+    /** Salinan layar yang tidak terikat SPPG aktif. */
+    public function tanpaSppg(): self
+    {
+        $salinan = clone $this;
+        $salinan->butuhSppg = false;
+
+        return $salinan;
+    }
+
+    /** Salinan layar dengan jeda render (detik) untuk menguji antrean edit. */
+    public function denganJeda(int $jeda): self
+    {
+        $salinan = clone $this;
+        $salinan->jeda = $jeda;
+
+        return $salinan;
+    }
+
+    /** @param  Closure(User, ?int): bool  $izinkan */
+    public function denganIzin(Closure $izinkan): self
+    {
+        $salinan = clone $this;
+        $salinan->izinkan = $izinkan;
+
+        return $salinan;
+    }
+
+    /** @param  Closure(User, ?int): void  $efek */
+    public function denganEfek(Closure $efek): self
+    {
+        $salinan = clone $this;
+        $salinan->efek = $efek;
+
+        return $salinan;
+    }
 
     public function id(): string
     {

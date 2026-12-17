@@ -71,7 +71,7 @@ class GdPemrosesGambar implements PemrosesGambar
             throw new BerkasDitolak('Gambar gagal diproses ulang.');
         }
 
-        return new GambarSiap($hasil, $mime, (string) config("unggahan.mime.{$mime}"), (int) $info[0], (int) $info[1], true);
+        return new GambarSiap($hasil, $mime, new DimensiGambar((int) $info[0], (int) $info[1], true));
     }
 
     /**

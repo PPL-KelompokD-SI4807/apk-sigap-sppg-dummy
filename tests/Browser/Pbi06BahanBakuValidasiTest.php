@@ -19,72 +19,56 @@ use Tests\Browser\Support\KasusDusk;
  */
 class Pbi06BahanBakuValidasiTest extends KasusDusk
 {
+    /** Bahan partisi stok: satuan kg, stok dan ambang minimum sesuai nilai batas yang diuji. */
+    private function bahanStok(string $nama, int $stok, int $minimum): BahanBaku
+    {
+        return $this->buat(BahanBaku::factory(), ['nama' => $nama, 'satuan' => 'kg', 'stok' => $stok, 'stok_minimum' => $minimum]);
+    }
+
+    /** Bahan partisi kedaluwarsa: stok aman (30 vs minimum 10), kedaluwarsa terdekat $hari hari lagi. */
+    private function bahanKedaluwarsa(string $nama, int $hari): BahanBaku
+    {
+        return $this->buat(BahanBaku::factory(), [
+            'nama' => $nama, 'satuan' => 'liter', 'stok' => 30, 'stok_minimum' => 10,
+            'kedaluwarsa_terdekat' => now()->addDays($hari)->toDateString(),
+        ]);
+    }
+
+    /**
+     * Buka daftar bahan (2 data), masuk tab batas, lalu buka detail bahan yang terlihat
+     * dan pastikan teks peringatannya tampil.
+     *
+     * @param  array{0: string, 1: string}  $nama  [terlihat di tab, tersembunyi dari tab]
+     */
+    private function periksaTabBatas(string $tab, array $nama, int $idTerlihat, string $teksDetail): void
+    {
+        $this->jelajahi(function (Browser $browser) use ($tab, $nama, $idTerlihat, $teksDetail): void {
+            $this->buka($browser, '/bahan-baku')->waitForTextIn('.pager', '2 data');
+            $this->periksaTab($browser, $tab, $nama[0], $nama[1]);
+            $this->klikKartu($browser, '/bahan-baku', $idTerlihat);
+            $browser->waitForText($teksDetail);
+        });
+    }
+
     public function test_batas_stok_sama_dengan_minimum_masuk_menipis_dan_di_atasnya_aman(): void
     {
-        $tepat = BahanBaku::factory()->create([
-            'sppg_id' => $this->sppg->id,
-            'nama' => 'Garam Uji Batas Tepat',
-            'satuan' => 'kg',
-            'stok' => 20,
-            'stok_minimum' => 20,
-        ]);
-        $aman = BahanBaku::factory()->create([
-            'sppg_id' => $this->sppg->id,
-            'nama' => 'Gula Uji Batas Aman',
-            'satuan' => 'kg',
-            'stok' => 21,
-            'stok_minimum' => 20,
-        ]);
+        $tepat = $this->bahanStok('Garam Uji Batas Tepat', 20, 20);
+        $aman = $this->bahanStok('Gula Uji Batas Aman', 21, 20);
 
-        $this->browse(function (Browser $browser) use ($tepat, $aman): void {
-            $this->masuk($browser);
-            $this->buka($browser, '/bahan-baku')
-                ->waitForTextIn('.pager', '2 data')
-                ->click('a[href="#/bahan-baku/stok-menipis"]')
-                ->waitForTextIn('.pager', '1 data')
-                ->assertSeeIn('.cards', 'Garam Uji Batas Tepat')
-                ->assertDontSeeIn('.cards', 'Gula Uji Batas Aman')
-                ->click('.cards a[href="#/bahan-baku/'.$tepat->id.'"]')
-                ->waitFor('.detail')
-                ->waitForText('Stok menipis:');
+        $this->periksaTabBatas('/bahan-baku/stok-menipis', ['Garam Uji Batas Tepat', 'Gula Uji Batas Aman'], $tepat->id, 'Stok menipis:');
 
-            $this->buka($browser, '/bahan-baku/'.$aman->id)
-                ->waitFor('.detail')
-                ->assertSeeIn('.detail', '21 kg')
-                ->waitForText('Stok aman.');
+        $this->jelajahi(function (Browser $browser) use ($aman): void {
+            $this->buka($browser, '/bahan-baku/'.$aman->id)->waitFor('.detail');
+            $this->assertDetail($browser, '21 kg');
+            $browser->waitForText('Stok aman.');
         });
     }
 
     public function test_batas_kedaluwarsa_tiga_hari_masuk_tab_dan_empat_hari_aman(): void
     {
-        $batasDekat = BahanBaku::factory()->create([
-            'sppg_id' => $this->sppg->id,
-            'nama' => 'Susu Uji Batas 3 Hari',
-            'satuan' => 'liter',
-            'stok' => 30,
-            'stok_minimum' => 10,
-            'kedaluwarsa_terdekat' => now()->addDays(3)->toDateString(),
-        ]);
-        BahanBaku::factory()->create([
-            'sppg_id' => $this->sppg->id,
-            'nama' => 'Minyak Uji Batas 4 Hari',
-            'satuan' => 'liter',
-            'stok' => 30,
-            'stok_minimum' => 10,
-            'kedaluwarsa_terdekat' => now()->addDays(4)->toDateString(),
-        ]);
+        $batasDekat = $this->bahanKedaluwarsa('Susu Uji Batas 3 Hari', 3);
+        $this->bahanKedaluwarsa('Minyak Uji Batas 4 Hari', 4);
 
-        $this->browse(function (Browser $browser) use ($batasDekat): void {
-            $this->masuk($browser);
-            $this->buka($browser, '/bahan-baku')
-                ->waitForTextIn('.pager', '2 data')
-                ->click('a[href="#/bahan-baku/kedaluwarsa-dekat"]')
-                ->waitForTextIn('.pager', '1 data')
-                ->assertSeeIn('.cards', 'Susu Uji Batas 3 Hari')
-                ->assertDontSeeIn('.cards', 'Minyak Uji Batas 4 Hari')
-                ->click('.cards a[href="#/bahan-baku/'.$batasDekat->id.'"]')
-                ->waitFor('.detail')
-                ->waitForText('FEFO');
-        });
+        $this->periksaTabBatas('/bahan-baku/kedaluwarsa-dekat', ['Susu Uji Batas 3 Hari', 'Minyak Uji Batas 4 Hari'], $batasDekat->id, 'FEFO');
     }
 }

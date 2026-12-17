@@ -136,7 +136,7 @@ class BotKeputusanService
             $baris[] = [$this->aksi->tombol((string) $sppg->nama, $aksi)];
         }
 
-        return new BotLayar("<b>Menunggu keputusan</b>\nPilih SPPG yang ingin ditinjau.", ['inline_keyboard' => $baris], true, true);
+        return new BotLayar("<b>Menunggu keputusan</b>\nPilih SPPG yang ingin ditinjau.", ['inline_keyboard' => $baris], true)->terlindungi();
     }
 
     public function daftar(User $user, int $chatId, int $sppgId): BotLayar
@@ -160,12 +160,12 @@ class BotKeputusanService
                     $teks[] = "\n<b>Menu ({$total})</b>";
                 }
 
-                foreach ($items as $i => $p) {
-                    $teks[] = sprintf('%d. %s - Rp %s per porsi, total Rp %s', $i + 1, $e($this->namaMenu($p)), self::rp($p->biaya_per_porsi), self::rp($p->total_biaya));
+                foreach ($items as $i => $pengajuan) {
+                    $teks[] = sprintf('%d. %s - Rp %s per porsi, total Rp %s', $i + 1, $e($this->namaMenu($pengajuan)), self::rp($pengajuan->biaya_per_porsi), self::rp($pengajuan->total_biaya));
                     $aksi = $this->aksi->terbit($user, $chatId, BotAksi::JENIS_TINJAU, [
-                        'sppg_id' => $sppgId, 'subjek_tipe' => BotAksi::SUBJEK_MENU, 'subjek_id' => (int) $p->id, 'subjek_versi' => (int) $p->menu_versi,
+                        'sppg_id' => $sppgId, 'subjek_tipe' => BotAksi::SUBJEK_MENU, 'subjek_id' => (int) $pengajuan->id, 'subjek_versi' => (int) $pengajuan->menu_versi,
                     ], $grup);
-                    $baris[] = [$this->aksi->tombol('Tinjau menu: '.mb_substr($this->namaMenu($p), 0, 40), $aksi)];
+                    $baris[] = [$this->aksi->tombol('Tinjau menu: '.mb_substr($this->namaMenu($pengajuan), 0, 40), $aksi)];
                 }
 
                 if ($total > $items->count()) {
@@ -207,7 +207,7 @@ class BotKeputusanService
                 $baris[] = [$buka];
             }
 
-            return new BotLayar(implode("\n", $teks), $baris === [] ? null : ['inline_keyboard' => $baris], true, true);
+            return new BotLayar(implode("\n", $teks), $baris === [] ? null : ['inline_keyboard' => $baris], true)->terlindungi();
         });
     }
 
@@ -238,9 +238,9 @@ class BotKeputusanService
                 $versi = (int) $subjek->versi;
                 $menunggu = $subjek->status_persetujuan === StatusPersetujuanPengeluaran::Diajukan;
                 $periode = $this->budget->periodeDari($subjek->tanggal);
-                $r = $this->budget->ringkasan($sppgId, $periode);
-                $serapan = $r['anggaran'] > 0
-                    ? sprintf('Periode %s: serapan %s%% (Rp %s dari Rp %s), sisa Rp %s.', $e($periode), self::rp(round($r['terpakai'] * 100 / $r['anggaran'], 2), 2), self::rp($r['terpakai']), self::rp($r['anggaran']), self::rp($r['anggaran'] - $r['terpakai']))
+                $ringkasan = $this->budget->ringkasan($sppgId, $periode);
+                $serapan = $ringkasan['anggaran'] > 0
+                    ? sprintf('Periode %s: serapan %s%% (Rp %s dari Rp %s), sisa Rp %s.', $e($periode), self::rp(round($ringkasan['terpakai'] * 100 / $ringkasan['anggaran'], 2), 2), self::rp($ringkasan['terpakai']), self::rp($ringkasan['anggaran']), self::rp($ringkasan['anggaran'] - $ringkasan['terpakai']))
                     : sprintf('Periode %s: belum ada dana yang dicairkan.', $e($periode));
                 $teks = sprintf(
                     "<b>Pengeluaran menunggu persetujuan</b>\n%s Rp %s (%s).\n%s\nSPPG: %s",
@@ -268,7 +268,7 @@ class BotKeputusanService
                 $baris[] = [$buka];
             }
 
-            return new BotLayar($teks."\n\nTekan Setujui atau Tolak. Penolakan wajib disertai alasan.", ['inline_keyboard' => $baris], true, true);
+            return new BotLayar($teks."\n\nTekan Setujui atau Tolak. Penolakan wajib disertai alasan.", ['inline_keyboard' => $baris], true)->terlindungi();
         });
     }
 
@@ -291,9 +291,9 @@ class BotKeputusanService
                 $versi = (int) $aksi->subjek_versi;
 
                 if ($aksi->subjek_tipe === BotAksi::SUBJEK_MENU) {
-                    $p = PengajuanMenu::query()->withoutGlobalScope(SppgScope::class)->findOrFail($aksi->subjek_id);
+                    $pengajuan = PengajuanMenu::query()->withoutGlobalScope(SppgScope::class)->findOrFail($aksi->subjek_id);
 
-                    return $this->menu->putuskan($user, $p, $keputusan, $catatan, $versi);
+                    return $this->menu->putuskan($user, $pengajuan, $keputusan, $catatan, $versi);
                 }
 
                 $x = Pengeluaran::query()->withoutGlobalScope(SppgScope::class)->findOrFail($aksi->subjek_id);
@@ -348,7 +348,7 @@ class BotKeputusanService
             $baris[] = [$buka];
         }
 
-        return ['hasil' => $keputusan, 'layar' => new BotLayar($teks, ['inline_keyboard' => $baris], true, true)];
+        return ['hasil' => $keputusan, 'layar' => new BotLayar($teks, ['inline_keyboard' => $baris], true)->terlindungi()];
     }
 
     /**
@@ -360,9 +360,9 @@ class BotKeputusanService
     {
         [$min, $maks] = self::batasCatatan($subjekTipe);
         $teks = trim($teks);
-        $v = Validator::make(['catatan' => $teks], ['catatan' => ['required', 'string', 'min:'.$min, 'max:'.$maks]]);
+        $validator = Validator::make(['catatan' => $teks], ['catatan' => ['required', 'string', 'min:'.$min, 'max:'.$maks]]);
 
-        return $v->fails()
+        return $validator->fails()
             ? ['ok' => false, 'pesan' => "Alasan penolakan harus {$min}-{$maks} karakter. Balas lagi pesan permintaan alasan di atas, atau ketik /batal."]
             : ['ok' => true, 'catatan' => $teks];
     }
@@ -380,7 +380,7 @@ class BotKeputusanService
     {
         $aksi = $this->aksi->terbit($user, $chatId, BotAksi::JENIS_DAFTAR, ['sppg_id' => $sppgId]);
 
-        return new BotLayar(TelegramBotService::escapeHtml($pesan), ['inline_keyboard' => [[$this->aksi->tombol('Muat ulang', $aksi)]]], true, true);
+        return new BotLayar(TelegramBotService::escapeHtml($pesan), ['inline_keyboard' => [[$this->aksi->tombol('Muat ulang', $aksi)]]], true)->terlindungi();
     }
 
     // ------------------------------------------------------------------ util
@@ -407,9 +407,9 @@ class BotKeputusanService
         };
     }
 
-    private function namaMenu(PengajuanMenu $p): string
+    private function namaMenu(PengajuanMenu $pengajuan): string
     {
-        $nama = $p->rincian['menu']['nama_menu'] ?? null;
+        $nama = $pengajuan->rincian['menu']['nama_menu'] ?? null;
 
         return is_string($nama) && $nama !== '' ? mb_substr($nama, 0, 120) : 'Menu';
     }
@@ -422,8 +422,8 @@ class BotKeputusanService
     /** Angka gaya Indonesia: 43750000.00 -> 43.750.000. */
     private static function rp(mixed $nilai, int $desimal = 0): string
     {
-        $f = is_numeric($nilai) ? (float) $nilai : 0.0;
+        $angkaFloat = is_numeric($nilai) ? (float) $nilai : 0.0;
 
-        return number_format($f, floor($f) === $f ? 0 : $desimal, ',', '.');
+        return number_format($angkaFloat, floor($angkaFloat) === $angkaFloat ? 0 : $desimal, ',', '.');
     }
 }

@@ -2,10 +2,8 @@
 
 namespace App\Services\Ai;
 
-use App\Enums\AksiAiDraft;
 use App\Enums\StatusAiDraft;
 use App\Models\AiDraft;
-use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -20,28 +18,29 @@ use Illuminate\Validation\ValidationException;
 class AiDraftConfirmer
 {
     /**
-     * Aksi draf harus cocok dengan aksi endpoint: tanpa $targetId = store (draf create, tanpa target),
-     * dengan $targetId = update (draf update untuk record yang sama). $action menimpa tebakan ini.
-     * $resource = penanda sub-modul endpoint (payload `_resource`, mis. 'pengeluaran'); null = sumber
-     * daya bawaan modul. Draf pencairan tidak dapat dikonfirmasi lewat endpoint pengeluaran, dst.
+     * Konfirmasi draf sesuai konteks endpoint (lihat KonfirmasiDraf): aksi draf harus cocok
+     * dengan aksi endpoint dan penanda sub-modulnya.
      */
-    public function confirm(?string $uuid, User $user, string $module, ?int $targetId = null, ?AksiAiDraft $action = null, ?string $resource = null): ?AiDraft
+    public function confirm(KonfirmasiDraf $konteks): ?AiDraft
     {
+        $uuid = $konteks->uuid;
+
         if ($uuid === null || $uuid === '') {
             return null;
         }
 
         // Investor baca saja (R-06a): tidak pernah mengonfirmasi draf (lapis kedua selain Policy modul).
-        if ($user->isInvestor()) {
+        if ($konteks->user->isInvestor()) {
             throw ValidationException::withMessages([
                 'ai_draft_id' => ['Draf AI tidak ditemukan, sudah dipakai, atau kedaluwarsa.'],
             ]);
         }
 
-        $action ??= $targetId === null ? AksiAiDraft::Create : AksiAiDraft::Update;
-        $draft = AiDraft::query()->where('uuid', $uuid)->lockForUpdate()->first();
+        $query = AiDraft::query();
+        $query->where('uuid', $uuid);
+        $draft = $query->lockForUpdate()->first();
 
-        if (! $draft?->cocokUntukKonfirmasi($user, $module, ['action' => $action, 'target_id' => $targetId, 'resource' => $resource])) {
+        if ($draft === null || ! $konteks->cocok($draft)) {
             throw ValidationException::withMessages([
                 'ai_draft_id' => ['Draf AI tidak ditemukan, sudah dipakai, atau kedaluwarsa.'],
             ]);
@@ -74,11 +73,12 @@ class AiDraftConfirmer
     }
 
     /**
-     * Konfirmasi draf HAPUS (aksi Delete, target_id = id record) dari query `ai_draft_id`.
-     * Panggil DI DALAM transaksi hapus, setelah guard bisnis lolos.
+     * Konfirmasi draf HAPUS (aksi Delete, target record pada konteks) dari query `ai_draft_id`.
+     * Pengguna dan uuid draf diambil dari request; konteks hanya membawa modul, target, dan
+     * penanda sub-modul endpoint. Panggil DI DALAM transaksi hapus, setelah guard bisnis lolos.
      */
-    public function confirmDelete(Request $request, string $module, int $targetId, ?string $resource = null): ?AiDraft
+    public function confirmDelete(Request $request, KonfirmasiDraf $konteks): ?AiDraft
     {
-        return $this->confirm($this->uuidDariQuery($request), $request->user(), $module, $targetId, AksiAiDraft::Delete, $resource);
+        return $this->confirm($konteks->untukHapus($this->uuidDariQuery($request), $request->user()));
     }
 }

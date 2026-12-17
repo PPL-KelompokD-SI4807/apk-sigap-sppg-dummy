@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TipeUndangan;
+use App\Models\Concerns\BagianDariTitikLayanan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Invitation extends Model
 {
-    use HasFactory;
+    use BagianDariTitikLayanan, HasFactory;
 
     protected $table = 'invitations';
 
@@ -49,11 +50,6 @@ class Invitation extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
-    }
-
-    public function titikLayanan(): BelongsTo
-    {
-        return $this->belongsTo(TitikLayanan::class);
     }
 
     public function pembuat(): BelongsTo

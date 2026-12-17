@@ -20,11 +20,6 @@ class MutuButirOrganoleptikTest extends GrupBTestCase
         Event::fake([MutuTidakLayak::class]);
     }
 
-    private function jadwal(): JadwalProduksi
-    {
-        return JadwalProduksi::factory()->create(['sppg_id' => $this->sppgA->id, 'target_porsi' => 1000, 'tanggal_produksi' => now()->toDateString()]);
-    }
-
     /** @return array<string, mixed> */
     private function dasar(JadwalProduksi $jadwal, array $butir): array
     {

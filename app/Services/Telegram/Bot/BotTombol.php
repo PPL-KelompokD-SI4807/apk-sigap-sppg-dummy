@@ -49,23 +49,22 @@ final class BotTombol
 
     /**
      * Kaki layar turunan: Kembali (ke induk), Beranda (hanya bila induk bukan beranda), Segarkan (layar ini).
-     * `$bukaDiAplikasi` = baris tambahan tombol web_app "Buka di Mini App" (null = tidak ada).
+     * SPPG tujuan tombol diambil dari konteks (KonteksLayar::untuk), sama dengan SPPG isi layar.
      *
-     * @param  array<string, mixed>|null  $bukaDiAplikasi
      * @return list<list<array<string, mixed>>>
      */
-    public static function kaki(KonteksLayar $konteks, string $layarId, ?string $induk, ?int $sppgId, ?array $bukaDiAplikasi = null): array
+    public static function kaki(KonteksLayar $konteks, string $layarId, ?string $induk): array
     {
         $induk ??= BotLayarRegistry::BERANDA;
-        $baris = [$konteks->tombol('Kembali', $induk, $sppgId)];
+        $baris = [$konteks->tombol('Kembali', $induk, $konteks->sppgId)];
 
         if ($induk !== BotLayarRegistry::BERANDA) {
-            $baris[] = $konteks->tombol('Beranda', BotLayarRegistry::BERANDA, $sppgId);
+            $baris[] = $konteks->tombol('Beranda', BotLayarRegistry::BERANDA, $konteks->sppgId);
         }
 
-        $baris[] = $konteks->tombol('Segarkan', $layarId, $sppgId);
+        $baris[] = $konteks->tombol('Segarkan', $layarId, $konteks->sppgId);
 
-        return array_values(array_filter([$baris, $bukaDiAplikasi === null ? null : [$bukaDiAplikasi]]));
+        return [$baris];
     }
 
     /** @param list<array<string, mixed>> $baris */

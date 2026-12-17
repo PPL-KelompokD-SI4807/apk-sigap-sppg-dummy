@@ -15,6 +15,7 @@ use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Cookie;
 use Tests\Support\CreatesSppg;
+use Tests\Support\PermintaanWeb;
 use Tests\TestCase;
 
 /**
@@ -24,7 +25,7 @@ use Tests\TestCase;
  */
 class WebSesiCookieTest extends TestCase
 {
-    use CreatesSppg, RefreshDatabase;
+    use CreatesSppg, PermintaanWeb, RefreshDatabase;
 
     private const ORIGIN = 'http://localhost';
 
@@ -52,23 +53,6 @@ class WebSesiCookieTest extends TestCase
     private function sesiMiniApp(?User $user = null): string
     {
         return $this->beriSesiPenuh($user ?? $this->siti);
-    }
-
-    /**
-     * Permintaan "browser": cookie hanya dari $sesi, header persis $headers (tanpa header bawaan tes).
-     *
-     * @param  array<string, string>  $headers
-     * @param  array<string, mixed>  $body
-     */
-    private function web(string $method, string $uri, ?string $sesi, array $headers = [], array $body = []): TestResponse
-    {
-        $this->app['auth']->forgetGuards();
-        $this->flushHeaders();
-
-        $cookies = $sesi === null ? [] : [SesiWeb::namaCookieSesi() => $sesi];
-        $server = $this->transformHeadersToServerVars(['Accept' => 'application/json', 'Content-Type' => 'application/json'] + $headers);
-
-        return $this->call($method, $uri, [], $cookies, [], $server, (string) json_encode($body));
     }
 
     /** @return array<string, string> */
@@ -102,7 +86,7 @@ class WebSesiCookieTest extends TestCase
     {
         $sesi = $this->sesiWeb();
 
-        $res = $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertOk()
+        $res = $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk()
             ->assertJsonPath('user.id', $this->siti->id)
             ->assertJsonPath('jenis_sesi', 'web')
             ->assertJsonPath('csrf', SesiWeb::csrfSesi($sesi));
@@ -131,7 +115,7 @@ class WebSesiCookieTest extends TestCase
     {
         $miniApp = $this->sesiMiniApp();
 
-        $res = $this->web('GET', '/api/v1/auth/me', $miniApp, self::KLIEN)->assertUnauthorized()
+        $res = $this->web('GET', '/api/v1/auth/me', ['sesi' => $miniApp, 'headers' => self::KLIEN])->assertUnauthorized()
             ->assertExactJson(['message' => 'Tidak terautentikasi. Silakan buka ulang Mini App.']);
         $this->assertCookieDihapus($res);
 
@@ -144,7 +128,7 @@ class WebSesiCookieTest extends TestCase
     {
         $miniApp = $this->sesiMiniApp();
 
-        $this->web('POST', '/api/v1/auth/logout', $miniApp, $this->headerWeb($miniApp))->assertUnauthorized();
+        $this->web('POST', '/api/v1/auth/logout', ['sesi' => $miniApp, 'headers' => $this->headerWeb($miniApp)])->assertUnauthorized();
         $this->assertNotNull(PersonalAccessToken::findToken($miniApp));
     }
 
@@ -159,19 +143,19 @@ class WebSesiCookieTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($sesi)->deleteJson('/api/v1/auth/sesi/999999')->assertUnauthorized();
 
-        $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertOk();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk();
     }
 
     public function test_s03_bearer_tidak_sah_dengan_cookie_web_sah_tetap_401_dan_cookie_tidak_disentuh(): void
     {
         $sesi = $this->sesiWeb();
 
-        $res = $this->web('GET', '/api/v1/auth/me', $sesi, ['Authorization' => 'Bearer 999|palsu'])->assertUnauthorized();
+        $res = $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => ['Authorization' => 'Bearer 999|palsu']])->assertUnauthorized();
         $this->assertNull($this->cookieDiRespons($res));
 
         // Header Authorization kosong/bukan Bearer juga mematikan jalur cookie.
-        $this->web('GET', '/api/v1/auth/me', $sesi, ['Authorization' => ''])->assertUnauthorized();
-        $this->web('GET', '/api/v1/auth/me', $sesi, ['Authorization' => 'Basic YTpi'])->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => ['Authorization' => '']])->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => ['Authorization' => 'Basic YTpi']])->assertUnauthorized();
     }
 
     public function test_s03_bearer_mini_app_sah_menang_atas_cookie_web(): void
@@ -180,7 +164,7 @@ class WebSesiCookieTest extends TestCase
         $budi = User::factory()->role(Role::KepalaSppg)->create(['sppg_id' => $this->createSppg('SPPG Lain'), 'telegram_id' => 7012345600]);
         $miniAppBudi = $this->sesiMiniApp($budi);
 
-        $this->web('GET', '/api/v1/auth/me', $sesi, ['Authorization' => 'Bearer '.$miniAppBudi])->assertOk()
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => ['Authorization' => 'Bearer '.$miniAppBudi]])->assertOk()
             ->assertJsonPath('user.id', $budi->id)
             ->assertJsonMissingPath('csrf');
     }
@@ -217,7 +201,7 @@ class WebSesiCookieTest extends TestCase
         $sesi = $this->sesiWeb();
 
         foreach (['POST' => '/api/v1/auth/logout', 'DELETE' => '/api/v1/auth/sesi/999999', 'PUT' => '/api/v1/auth/password'] as $metode => $uri) {
-            $this->web($metode, $uri, $sesi, $header($sesi))->assertForbidden()
+            $this->web($metode, $uri, ['sesi' => $sesi, 'headers' => $header($sesi)])->assertForbidden()
                 ->assertExactJson(['message' => 'Permintaan ditolak. Muat ulang halaman lalu coba lagi.', 'alasan' => 'csrf_ditolak']);
         }
 
@@ -231,9 +215,9 @@ class WebSesiCookieTest extends TestCase
     {
         $sesi = $this->sesiWeb();
 
-        $this->web('POST', '/api/v1/auth/me', $sesi, self::KLIEN + ['X-HTTP-Method-Override' => 'GET'])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
-        $this->web('POST', '/api/v1/auth/sesi/999999?_method=DELETE', $sesi, self::KLIEN)->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
-        $this->web('POST', '/api/v1/auth/sesi/999999', $sesi, ['X-HTTP-Method-Override' => 'DELETE'] + $this->headerWeb($sesi))->assertNotFound();
+        $this->web('POST', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN + ['X-HTTP-Method-Override' => 'GET']])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
+        $this->web('POST', '/api/v1/auth/sesi/999999?_method=DELETE', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
+        $this->web('POST', '/api/v1/auth/sesi/999999', ['sesi' => $sesi, 'headers' => ['X-HTTP-Method-Override' => 'DELETE'] + $this->headerWeb($sesi)])->assertNotFound();
     }
 
     public function test_s04_csrf_milik_sesi_lain_ditolak(): void
@@ -241,7 +225,7 @@ class WebSesiCookieTest extends TestCase
         $a = $this->sesiWeb();
         $b = $this->sesiWeb();
 
-        $this->web('POST', '/api/v1/auth/logout', $a, $this->headerWeb($b))->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
+        $this->web('POST', '/api/v1/auth/logout', ['sesi' => $a, 'headers' => $this->headerWeb($b)])->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
         $this->assertNotNull(PersonalAccessToken::findToken($a));
     }
 
@@ -249,9 +233,9 @@ class WebSesiCookieTest extends TestCase
     {
         $sesi = $this->sesiWeb();
 
-        $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertOk();
-        $this->web('GET', '/api/v1/auth/sesi', $sesi, self::KLIEN + ['Origin' => 'https://evil.example'])->assertOk();
-        $this->web('DELETE', '/api/v1/auth/sesi/999999', $sesi, $this->headerWeb($sesi))->assertNotFound();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk();
+        $this->web('GET', '/api/v1/auth/sesi', ['sesi' => $sesi, 'headers' => self::KLIEN + ['Origin' => 'https://evil.example']])->assertOk();
+        $this->web('DELETE', '/api/v1/auth/sesi/999999', ['sesi' => $sesi, 'headers' => $this->headerWeb($sesi)])->assertNotFound();
     }
 
     public function test_s04_origin_mengikuti_app_url_bukan_header_host(): void
@@ -261,14 +245,14 @@ class WebSesiCookieTest extends TestCase
         $header = ['Origin' => 'https://sigapsppg.app'] + $this->headerWeb($sesi);
         $url = 'https://sigapsppg.app/api/v1/auth/sesi/999999';
 
-        $this->web('DELETE', $url, $sesi, $header)->assertNotFound();
-        $this->web('DELETE', $url, $sesi, ['Origin' => 'http://sigapsppg.app'] + $header)->assertForbidden();
-        $this->web('DELETE', $url, $sesi, ['Origin' => 'https://sigapsppg.app.evil.example'] + $header)->assertForbidden();
+        $this->web('DELETE', $url, ['sesi' => $sesi, 'headers' => $header])->assertNotFound();
+        $this->web('DELETE', $url, ['sesi' => $sesi, 'headers' => ['Origin' => 'http://sigapsppg.app'] + $header])->assertForbidden();
+        $this->web('DELETE', $url, ['sesi' => $sesi, 'headers' => ['Origin' => 'https://sigapsppg.app.evil.example'] + $header])->assertForbidden();
         $this->assertSame('https://sigapsppg.app', SesiWeb::originDiizinkan());
 
         config(['app.url' => 'bukan-url']);
         $this->assertNull(SesiWeb::originDiizinkan());
-        $this->web('DELETE', $url, $sesi, $header)->assertForbidden();
+        $this->web('DELETE', $url, ['sesi' => $sesi, 'headers' => $header])->assertForbidden();
     }
 
     public function test_host_miniapp_menolak_sesi_cookie_meski_cookie_dan_csrf_sah(): void
@@ -278,38 +262,38 @@ class WebSesiCookieTest extends TestCase
         $hostMiniApp = 'https://miniapp.sigapsppg.app';
         $header = ['Origin' => 'https://sigapsppg.app'] + $this->headerWeb($sesi);
 
-        $baca = $this->web('GET', $hostMiniApp.'/api/v1/auth/me', $sesi, $header)->assertForbidden();
+        $baca = $this->web('GET', $hostMiniApp.'/api/v1/auth/me', ['sesi' => $sesi, 'headers' => $header])->assertForbidden();
         $baca->assertJsonMissingPath('csrf');
         $this->assertNull($this->cookieDiRespons($baca));
-        $this->web('POST', $hostMiniApp.'/api/v1/auth/logout', $sesi, $header)->assertForbidden();
-        $this->web('POST', 'https://sigapsppg.app/api/v1/auth/logout', $sesi, ['Origin' => $hostMiniApp] + $header)
+        $this->web('POST', $hostMiniApp.'/api/v1/auth/logout', ['sesi' => $sesi, 'headers' => $header])->assertForbidden();
+        $this->web('POST', 'https://sigapsppg.app/api/v1/auth/logout', ['sesi' => $sesi, 'headers' => ['Origin' => $hostMiniApp] + $header])
             ->assertForbidden()->assertJsonPath('alasan', 'csrf_ditolak');
         $this->assertNotNull(PersonalAccessToken::findToken($sesi));
 
-        $this->web('GET', 'https://sigapsppg.app/api/v1/auth/me', $sesi, $header)
+        $this->web('GET', 'https://sigapsppg.app/api/v1/auth/me', ['sesi' => $sesi, 'headers' => $header])
             ->assertOk()->assertJsonPath('csrf', SesiWeb::csrfSesi($sesi));
-        $this->web('GET', $hostMiniApp.'/api/v1/auth/me', null, [
+        $this->web('GET', $hostMiniApp.'/api/v1/auth/me', ['sesi' => null, 'headers' => [
             'Authorization' => 'Bearer '.$this->sesiMiniApp(),
-        ])->assertOk()->assertJsonMissingPath('csrf');
+        ]])->assertOk()->assertJsonMissingPath('csrf');
     }
 
     public function test_logout_jalur_cookie_mencabut_token_dan_menghapus_cookie(): void
     {
         $sesi = $this->sesiWeb();
 
-        $res = $this->web('POST', '/api/v1/auth/logout', $sesi, $this->headerWeb($sesi))->assertOk();
+        $res = $this->web('POST', '/api/v1/auth/logout', ['sesi' => $sesi, 'headers' => $this->headerWeb($sesi)])->assertOk();
         $this->assertCookieDihapus($res);
         $this->assertNull(PersonalAccessToken::findToken($sesi));
 
-        $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertUnauthorized();
 
         // Cabut sesi ini lewat daftar sesi dan keluar semua juga menghapus cookie.
         $kedua = $this->sesiWeb();
         $id = PersonalAccessToken::findToken($kedua)->id;
-        $this->assertCookieDihapus($this->web('DELETE', '/api/v1/auth/sesi/'.$id, $kedua, $this->headerWeb($kedua))->assertOk()->assertJsonPath('sesi_ini', true));
+        $this->assertCookieDihapus($this->web('DELETE', '/api/v1/auth/sesi/'.$id, ['sesi' => $kedua, 'headers' => $this->headerWeb($kedua)])->assertOk()->assertJsonPath('sesi_ini', true));
 
         $ketiga = $this->sesiWeb();
-        $this->assertCookieDihapus($this->web('POST', '/api/v1/auth/keluar-semua', $ketiga, $this->headerWeb($ketiga))->assertOk());
+        $this->assertCookieDihapus($this->web('POST', '/api/v1/auth/keluar-semua', ['sesi' => $ketiga, 'headers' => $this->headerWeb($ketiga)])->assertOk());
         $this->assertNull(PersonalAccessToken::findToken($ketiga));
     }
 
@@ -318,7 +302,7 @@ class WebSesiCookieTest extends TestCase
         $sesi = $this->sesiWeb();
         $lain = PersonalAccessToken::findToken($this->sesiWeb());
 
-        $res = $this->web('DELETE', '/api/v1/auth/sesi/'.$lain->id, $sesi, $this->headerWeb($sesi))->assertOk()->assertJsonPath('sesi_ini', false);
+        $res = $this->web('DELETE', '/api/v1/auth/sesi/'.$lain->id, ['sesi' => $sesi, 'headers' => $this->headerWeb($sesi)])->assertOk()->assertJsonPath('sesi_ini', false);
         // Hanya penerbitan ulang (pemakaian pertama menggeser masa), bukan penghapusan.
         $this->assertFalse($this->cookieDiRespons($res)?->isCleared() ?? false);
         $this->assertNull(PersonalAccessToken::find($lain->id));
@@ -333,7 +317,7 @@ class WebSesiCookieTest extends TestCase
         // Mini App satu origin tanpa Authorization (sebelum login senyap / setelah logout atau 401).
         foreach ([[], ['X-Sigap-Klien' => 'miniapp'], ['X-Sigap-Klien' => ''], ['X-Sigap-Klien' => 'WEB']] as $header) {
             foreach (['/api/v1/auth/me', '/api/v1/auth/sesi', '/api/v1/sppg'] as $uri) {
-                $res = $this->web('GET', $uri, $sesi, $header)->assertUnauthorized()
+                $res = $this->web('GET', $uri, ['sesi' => $sesi, 'headers' => $header])->assertUnauthorized()
                     ->assertExactJson(['message' => 'Tidak terautentikasi. Silakan buka ulang Mini App.']);
                 $this->assertNull($this->cookieDiRespons($res), 'Cookie sesi web tidak boleh disentuh.');
             }
@@ -341,8 +325,8 @@ class WebSesiCookieTest extends TestCase
 
         // Sesi web tidak tersentuh (tidak dicabut, pemakaian tidak tercatat) dan tetap sah dengan header yang benar.
         $this->assertNull(PersonalAccessToken::findToken($sesi)->last_used_at);
-        $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertOk()->assertJsonPath('user.id', $this->siti->id);
-        $this->web('GET', '/api/v1/sppg', $sesi, self::KLIEN)->assertOk();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk()->assertJsonPath('user.id', $this->siti->id);
+        $this->web('GET', '/api/v1/sppg', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk();
     }
 
     public function test_p1_metode_pengubah_tanpa_x_sigap_klien_cookie_diabaikan_401_tanpa_mencabut_sesi(): void
@@ -351,9 +335,9 @@ class WebSesiCookieTest extends TestCase
         $tanpaKlien = array_diff_key($this->headerWeb($sesi), self::KLIEN);
 
         foreach ([$tanpaKlien, ['X-Sigap-Klien' => 'miniapp'] + $tanpaKlien] as $header) {
-            $res = $this->web('POST', '/api/v1/auth/logout', $sesi, $header)->assertUnauthorized();
+            $res = $this->web('POST', '/api/v1/auth/logout', ['sesi' => $sesi, 'headers' => $header])->assertUnauthorized();
             $this->assertNull($this->cookieDiRespons($res));
-            $res = $this->web('POST', '/api/v1/auth/keluar-semua', $sesi, $header)->assertUnauthorized();
+            $res = $this->web('POST', '/api/v1/auth/keluar-semua', ['sesi' => $sesi, 'headers' => $header])->assertUnauthorized();
             $this->assertNull($this->cookieDiRespons($res));
         }
 
@@ -380,16 +364,16 @@ class WebSesiCookieTest extends TestCase
         $this->lewatiPenolakanSilangPertama();
         $miniApp = $this->sesiMiniApp();
 
-        $res = $this->web('GET', '/api/v1/auth/me', $miniApp, self::KLIEN)->assertUnauthorized();
+        $res = $this->web('GET', '/api/v1/auth/me', ['sesi' => $miniApp, 'headers' => self::KLIEN])->assertUnauthorized();
         $this->assertCookieDihapus($res);
 
         // Logout dengan CSRF sah: ditolak sebelum controller, token Mini App tidak dicabut.
-        $res = $this->web('POST', '/api/v1/auth/logout', $miniApp, $this->headerWeb($miniApp))->assertUnauthorized();
+        $res = $this->web('POST', '/api/v1/auth/logout', ['sesi' => $miniApp, 'headers' => $this->headerWeb($miniApp)])->assertUnauthorized();
         $this->assertCookieDihapus($res);
         $this->assertNotNull(PersonalAccessToken::findToken($miniApp));
 
         // Jalur Bearer token Mini App tetap normal.
-        $this->web('GET', '/api/v1/auth/me', null, ['Authorization' => 'Bearer '.$miniApp])->assertOk();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$miniApp]])->assertOk();
     }
 
     public function test_p2_token_web_lewat_bearer_ditolak_walau_validasi_token_lolos(): void
@@ -397,9 +381,9 @@ class WebSesiCookieTest extends TestCase
         $this->lewatiPenolakanSilangPertama();
         $sesi = $this->sesiWeb();
 
-        $this->web('POST', '/api/v1/auth/logout', null, ['Authorization' => 'Bearer '.$sesi])->assertUnauthorized();
+        $this->web('POST', '/api/v1/auth/logout', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$sesi]])->assertUnauthorized();
         $this->assertNotNull(PersonalAccessToken::findToken($sesi));
-        $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertOk();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk();
     }
 
     public function test_p2_atribut_cookie_terisi_tetapi_jalur_tercatat_bukan_cookie_401(): void
@@ -417,8 +401,8 @@ class WebSesiCookieTest extends TestCase
         });
 
         try {
-            $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertUnauthorized();
-            $this->web('POST', '/api/v1/auth/logout', $miniApp, $this->headerWeb($miniApp))->assertUnauthorized();
+            $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertUnauthorized();
+            $this->web('POST', '/api/v1/auth/logout', ['sesi' => $miniApp, 'headers' => $this->headerWeb($miniApp)])->assertUnauthorized();
             $this->assertNotNull(PersonalAccessToken::findToken($miniApp));
         } finally {
             Sanctum::getAccessTokenFromRequestUsing(fn (Request $request): ?string => SesiWeb::tokenDariRequest($request));
@@ -432,10 +416,10 @@ class WebSesiCookieTest extends TestCase
         $sesi = $this->sesiWeb();
 
         $respons = [
-            $this->web('GET', '/api/v1/sppg', $sesi, self::KLIEN)->assertOk(),
-            $this->web('GET', '/api/v1/sppg/999999', $sesi, self::KLIEN)->assertNotFound(),
-            $this->web('DELETE', '/api/v1/auth/sesi/999999', $sesi, ['X-CSRF-Token' => 'salah'] + $this->headerWeb($sesi))->assertForbidden(),
-            $this->web('GET', '/api/v1/auth/me', '999|palsu', self::KLIEN)->assertUnauthorized(),
+            $this->web('GET', '/api/v1/sppg', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk(),
+            $this->web('GET', '/api/v1/sppg/999999', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertNotFound(),
+            $this->web('DELETE', '/api/v1/auth/sesi/999999', ['sesi' => $sesi, 'headers' => ['X-CSRF-Token' => 'salah'] + $this->headerWeb($sesi)])->assertForbidden(),
+            $this->web('GET', '/api/v1/auth/me', ['sesi' => '999|palsu', 'headers' => self::KLIEN])->assertUnauthorized(),
         ];
 
         foreach ($respons as $res) {
@@ -446,7 +430,7 @@ class WebSesiCookieTest extends TestCase
 
         // Jalur Bearer di rute data tidak diubah.
         $miniApp = $this->sesiMiniApp();
-        $res = $this->web('GET', '/api/v1/sppg', null, ['Authorization' => 'Bearer '.$miniApp])->assertOk();
+        $res = $this->web('GET', '/api/v1/sppg', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$miniApp]])->assertOk();
         $this->assertStringNotContainsString('no-store', (string) $res->headers->get('Cache-Control'));
     }
 
@@ -458,12 +442,12 @@ class WebSesiCookieTest extends TestCase
         $web = $this->sesiWeb();
 
         // Tanpa Origin/CSRF, Origin asing, dan cookie web tanpa CSRF: Bearer tetap dilayani seperti sebelumnya.
-        $this->web('DELETE', '/api/v1/auth/sesi/999999', null, ['Authorization' => 'Bearer '.$miniApp])->assertNotFound();
-        $this->web('DELETE', '/api/v1/auth/sesi/999999', null, ['Authorization' => 'Bearer '.$miniApp, 'Origin' => 'https://evil.example'])->assertNotFound();
-        $res = $this->web('DELETE', '/api/v1/auth/sesi/999999', $web, ['Authorization' => 'Bearer '.$miniApp])->assertNotFound();
+        $this->web('DELETE', '/api/v1/auth/sesi/999999', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$miniApp]])->assertNotFound();
+        $this->web('DELETE', '/api/v1/auth/sesi/999999', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$miniApp, 'Origin' => 'https://evil.example']])->assertNotFound();
+        $res = $this->web('DELETE', '/api/v1/auth/sesi/999999', ['sesi' => $web, 'headers' => ['Authorization' => 'Bearer '.$miniApp]])->assertNotFound();
         $this->assertNull($this->cookieDiRespons($res));
 
-        $this->web('GET', '/api/v1/auth/me', null, ['Authorization' => 'Bearer '.$miniApp])->assertOk()
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$miniApp]])->assertOk()
             ->assertJsonMissingPath('csrf')
             ->assertJsonMissingPath('jenis_sesi');
     }
@@ -472,16 +456,16 @@ class WebSesiCookieTest extends TestCase
     {
         $sesi = $this->sesiWeb();
 
-        $this->web('POST', '/api/v1/auth/masuk', $sesi, $this->headerWeb($sesi), ['identitas' => 'siti.dapur', 'password' => 'Rahasia123x'])
+        $this->web('POST', '/api/v1/auth/masuk', ['sesi' => $sesi, 'headers' => $this->headerWeb($sesi), 'body' => ['identitas' => 'siti.dapur', 'password' => 'Rahasia123x']])
             ->assertUnauthorized();
-        $this->web('GET', '/api/v1/auth/lupa-password', $sesi, self::KLIEN)->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/lupa-password', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertUnauthorized();
         $this->assertNotNull(PersonalAccessToken::findToken($sesi));
     }
 
     public function test_cookie_rusak_atau_tidak_dikenal_401(): void
     {
         foreach (['abc', '1|', '|abc', 'x|abc', '999|tidak-ada', str_repeat('9', 300).'|a'] as $nilai) {
-            $this->web('GET', '/api/v1/auth/me', $nilai, self::KLIEN)->assertUnauthorized();
+            $this->web('GET', '/api/v1/auth/me', ['sesi' => $nilai, 'headers' => self::KLIEN])->assertUnauthorized();
         }
     }
 
@@ -491,21 +475,21 @@ class WebSesiCookieTest extends TestCase
     {
         // Token web tanpa auth:penuh -> 403 perlu_login_penuh (ability tetap wajib eksplisit).
         $hanyaWeb = $this->siti->createToken(SesiService::PREFIX_WEB.'uji', [SesiService::ABILITY_WEB], now()->addHour())->plainTextToken;
-        $this->web('GET', '/api/v1/auth/me', $hanyaWeb, self::KLIEN)->assertForbidden()->assertJsonPath('alasan', 'perlu_login_penuh');
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $hanyaWeb, 'headers' => self::KLIEN])->assertForbidden()->assertJsonPath('alasan', 'perlu_login_penuh');
 
         // Token wildcard tetap ditolak di jalur Bearer; lewat cookie ditolak lebih awal (bukan token web).
         $wildcard = $this->siti->createToken('lama', ['*'])->plainTextToken;
-        $this->web('GET', '/api/v1/auth/me', null, ['Authorization' => 'Bearer '.$wildcard])->assertForbidden()->assertJsonPath('alasan', 'perlu_login_penuh');
-        $this->web('GET', '/api/v1/auth/me', $wildcard, self::KLIEN)->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$wildcard]])->assertForbidden()->assertJsonPath('alasan', 'perlu_login_penuh');
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $wildcard, 'headers' => self::KLIEN])->assertUnauthorized();
 
         // Token pra-login: Bearer di rute data -> 403; lewat cookie -> 401.
         $pra = app(SesiService::class)->terbitkanPraLogin($this->siti, null)['token'];
-        $this->web('GET', '/api/v1/auth/me', null, ['Authorization' => 'Bearer '.$pra])->assertForbidden()->assertJsonPath('alasan', 'perlu_login_penuh');
-        $this->web('GET', '/api/v1/auth/me', $pra, self::KLIEN)->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => null, 'headers' => ['Authorization' => 'Bearer '.$pra]])->assertForbidden()->assertJsonPath('alasan', 'perlu_login_penuh');
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $pra, 'headers' => self::KLIEN])->assertUnauthorized();
 
         // Token web + ability peran: lolos sampai Policy (data SPPG sendiri).
         $sesi = $this->sesiWeb();
-        $this->web('GET', '/api/v1/sppg', $sesi, self::KLIEN)->assertOk();
+        $this->web('GET', '/api/v1/sppg', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk();
     }
 
     public function test_akun_dinonaktifkan_menolak_sesi_web(): void
@@ -513,7 +497,7 @@ class WebSesiCookieTest extends TestCase
         $sesi = $this->sesiWeb();
         $this->siti->forceFill(['is_active' => false])->save();
 
-        $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertUnauthorized();
+        $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertUnauthorized();
         $this->assertNull(PersonalAccessToken::findToken($sesi));
     }
 
@@ -545,7 +529,7 @@ class WebSesiCookieTest extends TestCase
         $sesi = $this->sesiWeb();
         $this->travel(2)->hours();
 
-        $res = $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN)->assertOk();
+        $res = $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN])->assertOk();
         $cookie = $this->cookieDiRespons($res);
         $token = PersonalAccessToken::findToken($sesi);
 
@@ -598,7 +582,7 @@ class WebSesiCookieTest extends TestCase
         $this->assertFalse($preflight->headers->has('Access-Control-Allow-Credentials'));
 
         $sesi = $this->sesiWeb();
-        $res = $this->web('GET', '/api/v1/auth/me', $sesi, self::KLIEN + ['Origin' => 'https://evil.example'])->assertOk();
+        $res = $this->web('GET', '/api/v1/auth/me', ['sesi' => $sesi, 'headers' => self::KLIEN + ['Origin' => 'https://evil.example']])->assertOk();
         $this->assertFalse($res->headers->has('Access-Control-Allow-Origin'));
         $this->assertFalse($res->headers->has('Access-Control-Allow-Credentials'));
     }

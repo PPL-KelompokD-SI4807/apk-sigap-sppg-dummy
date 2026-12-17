@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\LogProduksi;
 
+use App\Http\Requests\Concerns\AturanStoreUpdate;
+use App\Http\Requests\Concerns\HasAiDraftId;
 use App\Http\Requests\Lampiran\AturanLampiranIds;
 use App\Models\LogProduksi;
 use Illuminate\Foundation\Http\FormRequest;
@@ -13,6 +15,8 @@ use Illuminate\Validation\Rule;
  */
 class StoreLogProduksiRequest extends FormRequest
 {
+    use AturanStoreUpdate, HasAiDraftId;
+
     protected function log(): ?LogProduksi
     {
         $log = $this->route('log_produksi');
@@ -25,14 +29,14 @@ class StoreLogProduksiRequest extends FormRequest
     {
         $log = $this->log();
 
-        return $log !== null ? $this->user()->can('update', $log) : $this->user()->can('create', LogProduksi::class);
+        return $this->otorisasiStoreUpdate($log, LogProduksi::class);
     }
 
     /** @return array<string, mixed> */
     public function rules(): array
     {
         $log = $this->log();
-        $wajib = $log === null ? 'required' : 'sometimes';
+        $wajib = $this->reqWajib($log === null);
         $sppgId = $log?->sppg_id ?? $this->user()->sppg_id;
 
         return ($log === null ? ['jadwal_produksi_id' => ['required', 'integer', Rule::exists('jadwal_produksis', 'id')->where('sppg_id', $sppgId)->whereNull('deleted_at')]] : []) + [
@@ -43,7 +47,7 @@ class StoreLogProduksiRequest extends FormRequest
             'waktu_mulai' => ['nullable', 'date_format:H:i'],
             'jam_selesai' => array_merge(['nullable', 'date_format:H:i'], $this->filled('waktu_mulai') ? ['after:waktu_mulai'] : []),
             'kendala' => ['nullable', 'string', 'max:2000'],
-            'ai_draft_id' => ['nullable', 'uuid', 'exists:ai_drafts,uuid'],
-        ] + ($log === null ? [] : ['versi' => ['sometimes', 'integer', 'min:1']]) + AturanLampiranIds::untuk('log-produksi');
+            ...$this->aiDraftRules(),
+        ] + $this->aturanVersi($log === null) + AturanLampiranIds::untuk('log-produksi');
     }
 }

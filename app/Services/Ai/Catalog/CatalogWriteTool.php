@@ -64,9 +64,9 @@ class CatalogWriteTool extends WriteDraftTool
         }
 
         return match ($this->action) {
-            'C' => SpesifikasiEksekusi::rest($this->spec->rute.'.store', 'POST', null, kirimAiDraftId: true),
-            'U' => SpesifikasiEksekusi::rest($this->spec->rute.'.update', 'PATCH', $this->spec->routeParameter, kirimAiDraftId: true),
-            default => SpesifikasiEksekusi::rest($this->spec->rute.'.destroy', 'DELETE', $this->spec->routeParameter, bisaUbah: false),
+            'C' => SpesifikasiEksekusi::rest($this->spec->rute.'.store', 'POST', ['kirimAiDraftId' => true]),
+            'U' => SpesifikasiEksekusi::rest($this->spec->rute.'.update', 'PATCH', ['parameterRute' => $this->spec->routeParameter, 'kirimAiDraftId' => true]),
+            default => SpesifikasiEksekusi::rest($this->spec->rute.'.destroy', 'DELETE', ['parameterRute' => $this->spec->routeParameter, 'bisaUbah' => false]),
         };
     }
 
@@ -116,8 +116,7 @@ class CatalogWriteTool extends WriteDraftTool
             $request,
             $this->routeParameter(),
             $this->routeParameter() === null ? null : $this->spec->model,
-            $this->spec->exclude,
-            $this->spec->hints,
+            ['exclude' => $this->spec->exclude, 'hints' => $this->spec->hints],
         );
     }
 
