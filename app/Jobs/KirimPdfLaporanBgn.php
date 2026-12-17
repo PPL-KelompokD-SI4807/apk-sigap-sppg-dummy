@@ -33,16 +33,22 @@ class KirimPdfLaporanBgn implements ShouldQueue
     public int $timeout = 75;
 
     public readonly int $userId;
+
     public readonly int $chatId;
+
     public readonly string $jenis;
+
     public readonly int $sppgId;
+
     public readonly string $awal;
+
     public readonly string $akhir;
+
     /** @var array{akuntan_id?: int|null, kepala_sppg_id?: int|null} */
     public readonly array $penandatangan;
 
     /**
-     * @param array{userId:int, chatId:int, jenis:string, sppgId:int, awal:string, akhir:string, penandatangan?:array{akuntan_id?: int|null, kepala_sppg_id?: int|null}} $data
+     * @param  array{userId:int, chatId:int, jenis:string, sppgId:int, awal:string, akhir:string, penandatangan?:array{akuntan_id?: int|null, kepala_sppg_id?: int|null}}  $data
      */
     public function __construct(array $data)
     {

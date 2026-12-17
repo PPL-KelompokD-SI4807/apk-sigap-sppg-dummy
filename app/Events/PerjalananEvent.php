@@ -15,18 +15,27 @@ abstract class PerjalananEvent implements ShouldDispatchAfterCommit
     use Dispatchable;
 
     public readonly int $id;
+
     public readonly int $sppgId;
+
     public readonly int $jadwalDistribusiId;
+
     public readonly int $titikLayananId;
+
     public readonly string $titikLayananNama;
+
     public readonly ?string $picNama;
+
     public readonly ?int $picTelegramChatId;
+
     public readonly bool $dialihkanKeKepala;
+
     public readonly string $status;
+
     public readonly string $estimasiTiba;
 
     /**
-     * @param array{id:int, sppgId:int, jadwalDistribusiId:int, titikLayananId:int, titikLayananNama:string, picNama:?string, picTelegramChatId:?int, dialihkanKeKepala:bool, status:string, estimasiTiba:string} $data
+     * @param  array{id:int, sppgId:int, jadwalDistribusiId:int, titikLayananId:int, titikLayananNama:string, picNama:?string, picTelegramChatId:?int, dialihkanKeKepala:bool, status:string, estimasiTiba:string}  $data
      */
     public function __construct(array $data)
     {

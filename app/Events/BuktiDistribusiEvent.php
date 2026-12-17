@@ -15,21 +15,33 @@ abstract class BuktiDistribusiEvent implements ShouldDispatchAfterCommit
     use Dispatchable;
 
     public readonly int $id;
+
     public readonly int $sppgId;
+
     public readonly int $jadwalDistribusiId;
+
     public readonly int $titikLayananId;
+
     public readonly string $titikLayananNama;
+
     public readonly int $porsiDikirim;
+
     public readonly int $porsiDiterima;
+
     public readonly string $namaPic;
+
     public readonly string $waktuTiba;
+
     public readonly ?string $acuanTiba;
+
     public readonly bool $terlambat;
+
     public readonly ?int $menitKeterlambatan;
+
     public readonly ?int $dicatatOleh;
 
     /**
-     * @param array{id:int, sppgId:int, jadwalDistribusiId:int, titikLayananId:int, titikLayananNama:string, porsiDikirim:int, porsiDiterima:int, namaPic:string, waktuTiba:string, acuanTiba:?string, terlambat:bool, menitKeterlambatan:?int, dicatatOleh:?int} $data
+     * @param  array{id:int, sppgId:int, jadwalDistribusiId:int, titikLayananId:int, titikLayananNama:string, porsiDikirim:int, porsiDiterima:int, namaPic:string, waktuTiba:string, acuanTiba:?string, terlambat:bool, menitKeterlambatan:?int, dicatatOleh:?int}  $data
      */
     public function __construct(array $data)
     {

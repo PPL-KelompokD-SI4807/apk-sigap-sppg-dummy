@@ -24,16 +24,23 @@ final class JenisReferensi
      * @param  string|null  $toolBuat  tool draf untuk menambah data master ini (ditawarkan saat nama tidak ditemukan)
      */
     public readonly string $kunci;
+
     public readonly string $label;
+
     public readonly string $model;
+
     public readonly string $kolomNama;
+
     public readonly ?string $kolomSatuan;
+
     public readonly string $modul;
+
     public readonly string $kolomSppg;
+
     public readonly ?string $toolBuat;
 
     /**
-     * @param array{kunci:string, label:string, model:class-string<Model>, kolomNama:string, kolomSatuan:?string, modul:string, kolomSppg?:string, toolBuat?:?string} $data
+     * @param  array{kunci:string, label:string, model:class-string<Model>, kolomNama:string, kolomSatuan:?string, modul:string, kolomSppg?:string, toolBuat?:?string}  $data
      */
     public function __construct(array $data)
     {

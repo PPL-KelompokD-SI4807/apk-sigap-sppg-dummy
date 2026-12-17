@@ -15,17 +15,25 @@ class KeluhanKritis implements ShouldDispatchAfterCommit
     use Dispatchable;
 
     public readonly int $id;
+
     public readonly int $sppgId;
+
     public readonly string $kategori;
+
     public readonly string $prioritas;
+
     public readonly ?int $titikLayananId;
+
     public readonly ?string $titikLayananNama;
+
     public readonly ?int $jadwalProduksiId;
+
     public readonly string $deskripsi;
+
     public readonly string $dieskalasiPada;
 
     /**
-     * @param array{id:int, sppgId:int, kategori:string, prioritas:string, titikLayananId:?int, titikLayananNama:?string, jadwalProduksiId:?int, deskripsi:string, dieskalasiPada:string} $data
+     * @param  array{id:int, sppgId:int, kategori:string, prioritas:string, titikLayananId:?int, titikLayananNama:?string, jadwalProduksiId:?int, deskripsi:string, dieskalasiPada:string}  $data
      */
     public function __construct(array $data)
     {

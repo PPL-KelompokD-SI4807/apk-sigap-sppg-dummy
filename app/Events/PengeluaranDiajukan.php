@@ -16,17 +16,25 @@ class PengeluaranDiajukan implements ShouldDispatchAfterCommit
     use Dispatchable;
 
     public readonly int $id;
+
     public readonly int $sppgId;
+
     public readonly int $versi;
+
     public readonly string $kategori;
+
     public readonly int $nominal;
+
     public readonly string $tanggal;
+
     public readonly string $periode;
+
     public readonly int $anggaran;
+
     public readonly int $terpakai;
 
     /**
-     * @param array{id:int, sppgId:int, versi:int, kategori:string, nominal:int, tanggal:string, periode:string, anggaran:int, terpakai:int} $data
+     * @param  array{id:int, sppgId:int, versi:int, kategori:string, nominal:int, tanggal:string, periode:string, anggaran:int, terpakai:int}  $data
      */
     public function __construct(array $data)
     {

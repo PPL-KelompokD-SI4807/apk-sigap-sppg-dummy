@@ -12,15 +12,21 @@ class MenuDiajukan implements ShouldDispatchAfterCommit
     use Dispatchable;
 
     public readonly int $id;
+
     public readonly int $sppgId;
+
     public readonly int $menuId;
+
     public readonly string $namaMenu;
+
     public readonly float $biayaPerPorsi;
+
     public readonly int $jumlahPorsi;
+
     public readonly float $totalBiaya;
 
     /**
-     * @param array{id:int, sppgId:int, menuId:int, namaMenu:string, biayaPerPorsi:float, jumlahPorsi:int, totalBiaya:float} $data
+     * @param  array{id:int, sppgId:int, menuId:int, namaMenu:string, biayaPerPorsi:float, jumlahPorsi:int, totalBiaya:float}  $data
      */
     public function __construct(array $data)
     {

@@ -10,15 +10,21 @@ class BahanAkanKedaluwarsa
     use Dispatchable;
 
     public readonly int $sppgId;
+
     public readonly int $bahanBakuId;
+
     public readonly string $nama;
+
     public readonly string $satuan;
+
     public readonly string $stok;
+
     public readonly string $tanggalKedaluwarsa;
+
     public readonly int $sisaHari;
 
     /**
-     * @param array{sppgId:int, bahanBakuId:int, nama:string, satuan:string, stok:string, tanggalKedaluwarsa:string, sisaHari:int} $data
+     * @param  array{sppgId:int, bahanBakuId:int, nama:string, satuan:string, stok:string, tanggalKedaluwarsa:string, sisaHari:int}  $data
      */
     public function __construct(array $data)
     {

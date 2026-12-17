@@ -9,15 +9,21 @@ namespace App\Services\Ai\Foto;
 final class FotoSiap
 {
     public readonly string $base64;
+
     public readonly string $mimeAsli;
+
     public readonly int $ukuranAsli;
+
     public readonly int $ukuranHasil;
+
     public readonly int $lebar;
+
     public readonly int $tinggi;
+
     public readonly int $kualitas;
 
     /**
-     * @param array{base64:string, mimeAsli:string, ukuranAsli:int, ukuranHasil:int, lebar:int, tinggi:int, kualitas:int} $data
+     * @param  array{base64:string, mimeAsli:string, ukuranAsli:int, ukuranHasil:int, lebar:int, tinggi:int, kualitas:int}  $data
      */
     public function __construct(array $data)
     {

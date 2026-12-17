@@ -297,4 +297,3 @@ class StockService
         return sprintf('%s%d.%03d', $tanda, intdiv($abs, 1000), $abs % 1000);
     }
 }
-
