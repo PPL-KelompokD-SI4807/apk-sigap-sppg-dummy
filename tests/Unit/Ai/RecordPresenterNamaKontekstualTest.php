@@ -106,6 +106,6 @@ class RecordPresenterNamaKontekstualTest extends TestCase
         $this->assertSame('Kemasan Uji Bocor, hubungi '.RecordPresenter::REDACTED, $hasil['catatan']);
 
         // Kolom yang dideklarasikan sebagai nama orang tetap inisial.
-        $this->assertSame('S.T.', RecordPresenter::present($model->setRawAttributes(['nama' => 'Soto Tegal']), ['nama'], initials: ['nama'])['nama']);
+        $this->assertSame('S.T.', RecordPresenter::present($model->setRawAttributes(['nama' => 'Soto Tegal']), ['nama'], ['initials' => ['nama']])['nama']);
     }
 }
