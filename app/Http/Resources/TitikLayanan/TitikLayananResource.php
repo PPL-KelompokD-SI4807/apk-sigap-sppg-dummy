@@ -16,23 +16,20 @@ class TitikLayananResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        /** @var TitikLayanan $titik */
-        $titik = $this->resource;
-
         return [
-            'id' => $titik->id,
-            'sppg_id' => $titik->sppg_id,
-            'nama' => $titik->nama,
-            'jenis' => $titik->jenis->value,
-            'alamat' => $titik->alamat,
-            'jarak_km' => $titik->jarak_km,
-            'jumlah_sasaran' => $titik->jumlah_sasaran,
-            'pic_nama' => $titik->pic_nama,
-            'pic_telepon' => $titik->pic_telepon,
-            'pic_terhubung' => $titik->picTerhubung(),
-            'is_active' => $titik->is_active,
-            'created_at' => $titik->created_at?->toIso8601String(),
-            'updated_at' => $titik->updated_at?->toIso8601String(),
+            'id' => $this->id,
+            'sppg_id' => $this->sppg_id,
+            'nama' => $this->nama,
+            'jenis' => $this->jenis->value,
+            'alamat' => $this->alamat,
+            'jarak_km' => $this->jarak_km,
+            'jumlah_sasaran' => $this->jumlah_sasaran,
+            'pic_nama' => $this->pic_nama,
+            'pic_telepon' => $this->pic_telepon,
+            'pic_terhubung' => $this->picTerhubung(),
+            'is_active' => $this->is_active,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
 }
