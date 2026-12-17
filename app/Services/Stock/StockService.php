@@ -52,26 +52,7 @@ class StockService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $pemasokId = $jenis === JenisMutasi::Masuk ? ($opsi['pemasok_id'] ?? null) : null;
-            $jadwalId = $jenis === JenisMutasi::Keluar ? ($opsi['jadwal_produksi_id'] ?? null) : null;
-
-            if ($pemasokId !== null) {
-                $ada = Pemasok::withoutGlobalScope(SppgScope::class)
-                    ->where('sppg_id', $terkunci->sppg_id)->whereKey($pemasokId)->exists();
-
-                if (! $ada) {
-                    throw ValidationException::withMessages(['pemasok_id' => ['Pemasok tidak ditemukan.']]);
-                }
-            }
-
-            if ($jadwalId !== null) {
-                $ada = JadwalProduksi::withoutGlobalScope(SppgScope::class)
-                    ->where('sppg_id', $terkunci->sppg_id)->whereKey($jadwalId)->exists();
-
-                if (! $ada) {
-                    throw ValidationException::withMessages(['jadwal_produksi_id' => ['Jadwal produksi tidak ditemukan.']]);
-                }
-            }
+            [$pemasokId, $jadwalId] = $this->referensiMutasi($terkunci, $jenis, $opsi);
 
             $signed = $jenis === JenisMutasi::Keluar ? -$delta : $delta;
             $saldoBaru = self::milli($terkunci->stok) + $signed;
@@ -118,6 +99,38 @@ class StockService
 
             return $mutasi;
         });
+    }
+
+    /**
+     * Periksa referensi terhadap SPPG bahan yang sudah dikunci di dalam transaksi.
+     *
+     * @param  array<string, mixed>  $opsi
+     * @return array{mixed, mixed} ID pemasok dan jadwal produksi
+     */
+    private function referensiMutasi(BahanBaku $terkunci, JenisMutasi $jenis, array $opsi): array
+    {
+        $pemasokId = $jenis === JenisMutasi::Masuk ? ($opsi['pemasok_id'] ?? null) : null;
+        $jadwalId = $jenis === JenisMutasi::Keluar ? ($opsi['jadwal_produksi_id'] ?? null) : null;
+
+        if ($pemasokId !== null) {
+            $ada = Pemasok::withoutGlobalScope(SppgScope::class)
+                ->where('sppg_id', $terkunci->sppg_id)->whereKey($pemasokId)->exists();
+
+            if (! $ada) {
+                throw ValidationException::withMessages(['pemasok_id' => ['Pemasok tidak ditemukan.']]);
+            }
+        }
+
+        if ($jadwalId !== null) {
+            $ada = JadwalProduksi::withoutGlobalScope(SppgScope::class)
+                ->where('sppg_id', $terkunci->sppg_id)->whereKey($jadwalId)->exists();
+
+            if (! $ada) {
+                throw ValidationException::withMessages(['jadwal_produksi_id' => ['Jadwal produksi tidak ditemukan.']]);
+            }
+        }
+
+        return [$pemasokId, $jadwalId];
     }
 
     /**

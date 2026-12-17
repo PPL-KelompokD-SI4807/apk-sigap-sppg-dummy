@@ -30,20 +30,10 @@ class Pbi09JadwalProduksiDistribusiTest extends KasusDusk
 
         $this->browse(function (Browser $browser) use ($produksi, $distribusi): void {
             $this->masuk($browser);
-            $tautanProduksi = '.cards a[href="#/jadwal/'.$produksi->id.'"]';
-            $this->buka($browser, '/jadwal')
-                ->waitFor($tautanProduksi)
-                ->assertSeeIn($tautanProduksi, 'Menu Uji Jadwal')
-                ->click($tautanProduksi)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/jadwal', $produksi->id, 'Menu Uji Jadwal')
                 ->assertSeeIn('.detail', '380');
 
-            $tautanDistribusi = '.cards a[href="#/jadwal/distribusi/'.$distribusi->id.'"]';
-            $this->buka($browser, '/jadwal/distribusi')
-                ->waitFor($tautanDistribusi)
-                ->assertSeeIn($tautanDistribusi, 'Sekolah Uji Jadwal')
-                ->click($tautanDistribusi)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/jadwal/distribusi', $distribusi->id, 'Sekolah Uji Jadwal')
                 ->assertSeeIn('.detail', '180');
         });
     }

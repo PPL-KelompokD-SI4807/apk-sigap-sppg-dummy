@@ -100,6 +100,46 @@ class BotLayarRegistry
         LayarBantuan::class,
     ];
 
+    private const TOMBOL_DASHBOARD = ['db', 'Dashboard', null, self::HAK_DASHBOARD];
+
+    private const TOMBOL_PILIH_SPPG = ['ps', 'Pilih SPPG', null, self::HAK_PILIH];
+
+    private const TOMBOL_REKAP = ['rk', 'Rekap', 'rekap-harian', 'R'];
+
+    private const TOMBOL_KELUHAN = ['kl', 'Keluhan', 'keluhan', 'R'];
+
+    private const TOMBOL_TITIK_LAYANAN = ['tl', 'Titik Layanan', 'titik-layanan', 'R'];
+
+    private const TOMBOL_STOK = ['st', 'Stok', 'bahan-baku', 'R'];
+
+    private const TOMBOL_DISTRIBUSI = ['ds', 'Distribusi', 'bukti-distribusi', 'R'];
+
+    private const TOMBOL_KEUANGAN = ['ku', 'Keuangan', 'keuangan', 'R'];
+
+    private const TOMBOL_JADWAL = ['jd', 'Jadwal', 'jadwal', 'R'];
+
+    private const TOMBOL_MUTU = ['mt', 'Mutu', 'mutu', 'R'];
+
+    private const TOMBOL_ARMADA = ['ar', 'Armada', 'armada', 'R'];
+
+    private const TOMBOL_LOG_PRODUKSI = ['lg', 'Log Produksi', 'log-produksi', 'R'];
+
+    private const TOMBOL_MULAI_PERJALANAN = ['mp', 'Mulai Perjalanan', 'notifikasi-perjalanan', 'R'];
+
+    private const TOMBOL_PERSETUJUAN_MENU = ['pj', 'Persetujuan Menu', 'persetujuan-menu', 'R'];
+
+    private const TOMBOL_ANGGARAN = ['ag', 'Anggaran', 'keuangan', 'R'];
+
+    private const TOMBOL_PEMASOK = ['pe', 'Pemasok', 'pemasok', 'R'];
+
+    private const TOMBOL_PEMBELIAN_BAHAN = ['pb', 'Pembelian Bahan', 'pembelian-bahan', 'R'];
+
+    private const TOMBOL_MENU_HARI_INI = ['mh', 'Menu Hari Ini', 'menu-gizi', 'R'];
+
+    private const TOMBOL_BUAT_KELUHAN = ['dkl', 'Buat Keluhan', 'keluhan', 'R'];
+
+    private const TOMBOL_PROFIL_SAYA = ['pf', 'Profil Saya', 'pengguna', LayarBaca::HAK_BACA_MILIK_SENDIRI];
+
     /**
      * Matriks tombol beranda per profil (urutan tampil). Tiap entri: [id layar, label, modul RBAC, hak].
      * hak = HAK_BACA 'R' | 'R*' | 'agregat' (lihat LayarBaca) atau HAK_PILIH / HAK_PUTUSKAN / HAK_DASHBOARD (khusus, modul null).
@@ -112,104 +152,104 @@ class BotLayarRegistry
      */
     public const MENU = [
         'admin' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
-            ['ps', 'Pilih SPPG', null, self::HAK_PILIH],
-            ['rk', 'Rekap', 'rekap-harian', 'R'],
-            ['kl', 'Keluhan', 'keluhan', 'R'],
+            self::TOMBOL_DASHBOARD,
+            self::TOMBOL_PILIH_SPPG,
+            self::TOMBOL_REKAP,
+            self::TOMBOL_KELUHAN,
             ['tm', 'Pengguna', 'pengguna', 'R'],
-            ['tl', 'Titik Layanan', 'titik-layanan', 'R'],
-            ['st', 'Stok', 'bahan-baku', 'R'],
-            ['ds', 'Distribusi', 'bukti-distribusi', 'R'],
-            ['ku', 'Keuangan', 'keuangan', 'R'],
-            ['jd', 'Jadwal', 'jadwal', 'R'],
-            ['mt', 'Mutu', 'mutu', 'R'],
+            self::TOMBOL_TITIK_LAYANAN,
+            self::TOMBOL_STOK,
+            self::TOMBOL_DISTRIBUSI,
+            self::TOMBOL_KEUANGAN,
+            self::TOMBOL_JADWAL,
+            self::TOMBOL_MUTU,
         ],
         'kepala_sppg' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
-            ['jd', 'Jadwal', 'jadwal', 'R'],
-            ['ds', 'Distribusi', 'bukti-distribusi', 'R'],
-            ['ar', 'Armada', 'armada', 'R'],
+            self::TOMBOL_DASHBOARD,
+            self::TOMBOL_JADWAL,
+            self::TOMBOL_DISTRIBUSI,
+            self::TOMBOL_ARMADA,
             ['rk', 'Rekap Harian', 'rekap-harian', 'R'],
-            ['kl', 'Keluhan', 'keluhan', 'R'],
-            ['ku', 'Keuangan', 'keuangan', 'R'],
-            ['st', 'Stok', 'bahan-baku', 'R'],
-            ['mt', 'Mutu', 'mutu', 'R'],
-            ['lg', 'Log Produksi', 'log-produksi', 'R'],
-            ['tl', 'Titik Layanan', 'titik-layanan', 'R'],
+            self::TOMBOL_KELUHAN,
+            self::TOMBOL_KEUANGAN,
+            self::TOMBOL_STOK,
+            self::TOMBOL_MUTU,
+            self::TOMBOL_LOG_PRODUKSI,
+            self::TOMBOL_TITIK_LAYANAN,
             ['tm', 'Tim', 'pengguna', 'R'],
             ['np', 'Notifikasi Perjalanan', 'notifikasi-perjalanan', 'R'],
-            ['mp', 'Mulai Perjalanan', 'notifikasi-perjalanan', 'R'],
+            self::TOMBOL_MULAI_PERJALANAN,
         ],
         'ahli_gizi' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
+            self::TOMBOL_DASHBOARD,
             ['mg', 'Menu dan Gizi', 'menu-gizi', 'R'],
-            ['pj', 'Persetujuan Menu', 'persetujuan-menu', 'R'],
-            ['mt', 'Mutu', 'mutu', 'R'],
-            ['jd', 'Jadwal', 'jadwal', 'R'],
-            ['kl', 'Keluhan', 'keluhan', 'R'],
-            ['rk', 'Rekap', 'rekap-harian', 'R'],
-            ['st', 'Stok', 'bahan-baku', 'R'],
+            self::TOMBOL_PERSETUJUAN_MENU,
+            self::TOMBOL_MUTU,
+            self::TOMBOL_JADWAL,
+            self::TOMBOL_KELUHAN,
+            self::TOMBOL_REKAP,
+            self::TOMBOL_STOK,
             ['pn', 'Penerima Manfaat', 'penerima-manfaat', LayarBaca::HAK_AGREGAT],
-            ['lg', 'Log Produksi', 'log-produksi', 'R'],
+            self::TOMBOL_LOG_PRODUKSI,
         ],
         'akuntan' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
+            self::TOMBOL_DASHBOARD,
             ['pc', 'Pencairan', 'keuangan', 'R'],
             ['pk', 'Pengeluaran', 'keuangan', 'R'],
-            ['ag', 'Anggaran', 'keuangan', 'R'],
-            ['st', 'Stok', 'bahan-baku', 'R'],
-            ['pe', 'Pemasok', 'pemasok', 'R'],
-            ['pb', 'Pembelian Bahan', 'pembelian-bahan', 'R'],
-            ['ar', 'Armada', 'armada', 'R'],
-            ['rk', 'Rekap', 'rekap-harian', 'R'],
+            self::TOMBOL_ANGGARAN,
+            self::TOMBOL_STOK,
+            self::TOMBOL_PEMASOK,
+            self::TOMBOL_PEMBELIAN_BAHAN,
+            self::TOMBOL_ARMADA,
+            self::TOMBOL_REKAP,
             ['dpk', 'Catat pengeluaran', 'keuangan', 'R'],
             ['dpc', 'Catat pencairan', 'keuangan', 'R'],
         ],
         'staf_gudang' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
-            ['st', 'Stok', 'bahan-baku', 'R'],
+            self::TOMBOL_DASHBOARD,
+            self::TOMBOL_STOK,
             ['sm', 'Stok Menipis', 'bahan-baku', 'R'],
             ['kd', 'Kedaluwarsa', 'bahan-baku', 'R'],
-            ['pe', 'Pemasok', 'pemasok', 'R'],
-            ['pb', 'Pembelian Bahan', 'pembelian-bahan', 'R'],
+            self::TOMBOL_PEMASOK,
+            self::TOMBOL_PEMBELIAN_BAHAN,
             ['mg', 'Menu', 'menu-gizi', 'R'],
-            ['jd', 'Jadwal', 'jadwal', 'R'],
-            ['lg', 'Log Produksi', 'log-produksi', 'R'],
+            self::TOMBOL_JADWAL,
+            self::TOMBOL_LOG_PRODUKSI,
             ['dms', 'Catat mutasi stok', 'bahan-baku', 'R'],
         ],
         'relawan.dapur' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
+            self::TOMBOL_DASHBOARD,
             ['jd', 'Jadwal Produksi', 'jadwal', 'R'],
-            ['lg', 'Log Produksi', 'log-produksi', 'R'],
-            ['mh', 'Menu Hari Ini', 'menu-gizi', 'R'],
-            ['mt', 'Mutu', 'mutu', 'R'],
-            ['dkl', 'Buat Keluhan', 'keluhan', 'R'],
-            ['pf', 'Profil Saya', 'pengguna', LayarBaca::HAK_BACA_MILIK_SENDIRI],
+            self::TOMBOL_LOG_PRODUKSI,
+            self::TOMBOL_MENU_HARI_INI,
+            self::TOMBOL_MUTU,
+            self::TOMBOL_BUAT_KELUHAN,
+            self::TOMBOL_PROFIL_SAYA,
         ],
         'relawan.distribusi' => [
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
+            self::TOMBOL_DASHBOARD,
             ['jd', 'Jadwal Distribusi', 'jadwal', 'R'],
             ['ds', 'Bukti Distribusi', 'bukti-distribusi', 'R'],
-            ['mp', 'Mulai Perjalanan', 'notifikasi-perjalanan', 'R'],
-            ['ar', 'Armada', 'armada', 'R'],
-            ['mh', 'Menu Hari Ini', 'menu-gizi', 'R'],
-            ['dkl', 'Buat Keluhan', 'keluhan', 'R'],
-            ['pf', 'Profil Saya', 'pengguna', LayarBaca::HAK_BACA_MILIK_SENDIRI],
+            self::TOMBOL_MULAI_PERJALANAN,
+            self::TOMBOL_ARMADA,
+            self::TOMBOL_MENU_HARI_INI,
+            self::TOMBOL_BUAT_KELUHAN,
+            self::TOMBOL_PROFIL_SAYA,
         ],
         'relawan.tanpa_unit' => [
-            ['mh', 'Menu Hari Ini', 'menu-gizi', 'R'],
-            ['mt', 'Mutu', 'mutu', 'R'],
-            ['ar', 'Armada', 'armada', 'R'],
-            ['dkl', 'Buat Keluhan', 'keluhan', 'R'],
-            ['pf', 'Profil Saya', 'pengguna', LayarBaca::HAK_BACA_MILIK_SENDIRI],
+            self::TOMBOL_MENU_HARI_INI,
+            self::TOMBOL_MUTU,
+            self::TOMBOL_ARMADA,
+            self::TOMBOL_BUAT_KELUHAN,
+            self::TOMBOL_PROFIL_SAYA,
         ],
         'investor' => [
             [self::KEPUTUSAN, 'Menunggu keputusan', null, self::HAK_PUTUSKAN],
-            ['db', 'Dashboard', null, self::HAK_DASHBOARD],
-            ['rk', 'Rekap', 'rekap-harian', 'R'],
-            ['ag', 'Anggaran', 'keuangan', 'R'],
-            ['pj', 'Persetujuan Menu', 'persetujuan-menu', 'R'],
-            ['ps', 'Pilih SPPG', null, self::HAK_PILIH],
+            self::TOMBOL_DASHBOARD,
+            self::TOMBOL_REKAP,
+            self::TOMBOL_ANGGARAN,
+            self::TOMBOL_PERSETUJUAN_MENU,
+            self::TOMBOL_PILIH_SPPG,
         ],
     ];
 
@@ -393,25 +433,33 @@ class BotLayarRegistry
     private function validasiMenu(): void
     {
         foreach (self::MENU as $profil => $entri) {
-            foreach ($entri as [$id, , $modul, $hak]) {
-                if (in_array($hak, [self::HAK_PILIH, self::HAK_PUTUSKAN, self::HAK_DASHBOARD], true)) {
-                    if ($hak === self::HAK_DASHBOARD && isset($this->layar[$id]) && ($id !== self::DASHBOARD || $this->layar[$id]->hak() !== LayarBaca::HAK_SESI)) {
-                        throw new LogicException("Entri menu dashboard bot tidak sesuai layar: {$profil}/{$id}");
-                    }
-
-                    continue;
-                }
-
-                if ($modul === null || ! Rbac::hasModule($modul) || ! in_array($hak, self::HAK, true) || $hak === LayarBaca::HAK_SESI) {
-                    throw new LogicException("Entri menu bot tidak sah: {$profil}/{$id}");
-                }
-
-                $layar = $this->layar[$id] ?? null;
-
-                if ($layar !== null && ($layar->modul() !== $modul || $layar->hak() !== $hak)) {
-                    throw new LogicException("Entri menu bot tidak sesuai layar: {$profil}/{$id}");
-                }
+            foreach ($entri as $tombol) {
+                $this->validasiTombol($profil, $tombol);
             }
+        }
+    }
+
+    /** @param array{string, string, ?string, string} $tombol */
+    private function validasiTombol(string $profil, array $tombol): void
+    {
+        [$id, , $modul, $hak] = $tombol;
+
+        if (in_array($hak, [self::HAK_PILIH, self::HAK_PUTUSKAN, self::HAK_DASHBOARD], true)) {
+            if ($hak === self::HAK_DASHBOARD && isset($this->layar[$id]) && ($id !== self::DASHBOARD || $this->layar[$id]->hak() !== LayarBaca::HAK_SESI)) {
+                throw new LogicException("Entri menu dashboard bot tidak sesuai layar: {$profil}/{$id}");
+            }
+
+            return;
+        }
+
+        if ($modul === null || ! Rbac::hasModule($modul) || ! in_array($hak, self::HAK, true) || $hak === LayarBaca::HAK_SESI) {
+            throw new LogicException("Entri menu bot tidak sah: {$profil}/{$id}");
+        }
+
+        $layar = $this->layar[$id] ?? null;
+
+        if ($layar !== null && ($layar->modul() !== $modul || $layar->hak() !== $hak)) {
+            throw new LogicException("Entri menu bot tidak sesuai layar: {$profil}/{$id}");
         }
     }
 }

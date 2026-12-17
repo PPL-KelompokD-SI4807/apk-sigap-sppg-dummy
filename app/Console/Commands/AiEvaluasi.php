@@ -47,6 +47,30 @@ class AiEvaluasi extends Command
     /** Tabel yang dibandingkan sebelum/sesudah run untuk membuktikan rollback. */
     private const TABEL_PANTAU = ['ai_drafts', 'ai_interactions', 'users', 'sppgs'];
 
+    /** @return array{mulai: int, batas: ?int, jeda_ms: int, ulang_maks_per_kasus: int}|null */
+    private function opsiEvaluasi(): ?array
+    {
+        $mulai = filter_var($this->option('mulai'), FILTER_VALIDATE_INT);
+        $batas = $this->option('batas');
+        $batas = in_array($batas, [null, ''], true) ? null : filter_var($batas, FILTER_VALIDATE_INT);
+        $jeda = $this->option('jeda');
+        $jeda = in_array($jeda, [null, ''], true) ? max(0, (int) config('ai.evaluasi.jeda_ms', 3000)) : filter_var($jeda, FILTER_VALIDATE_INT);
+        $ulang = filter_var($this->option('ulang'), FILTER_VALIDATE_INT);
+
+        if ($mulai === false || $mulai < 1 || $batas === false || ($batas !== null && $batas < 1) || $jeda === false || $jeda < 0 || $ulang === false || $ulang < 0) {
+            $this->error('Opsi tidak valid: --mulai dan --batas harus bilangan bulat >= 1, --jeda >= 0 (milidetik), --ulang >= 0.');
+
+            return null;
+        }
+
+        return [
+            'mulai' => $mulai,
+            'batas' => $batas,
+            'jeda_ms' => $jeda,
+            'ulang_maks_per_kasus' => $ulang,
+        ];
+    }
+
     public function handle(): int
     {
         if (($galat = $this->tolakJalan()) !== null) {
@@ -55,19 +79,13 @@ class AiEvaluasi extends Command
             return self::FAILURE;
         }
 
-        $mulai = filter_var($this->option('mulai'), FILTER_VALIDATE_INT);
-        $batas = $this->option('batas');
-        $batas = ($batas === null || $batas === '') ? null : filter_var($batas, FILTER_VALIDATE_INT);
-        $jeda = $this->option('jeda');
-        $jeda = ($jeda === null || $jeda === '') ? max(0, (int) config('ai.evaluasi.jeda_ms', 3000)) : filter_var($jeda, FILTER_VALIDATE_INT);
-        $ulang = filter_var($this->option('ulang'), FILTER_VALIDATE_INT);
+        $opsi = $this->opsiEvaluasi();
 
-        if ($mulai === false || $mulai < 1 || $batas === false || ($batas !== null && $batas < 1) || $jeda === false || $jeda < 0 || $ulang === false || $ulang < 0) {
-            $this->error('Opsi tidak valid: --mulai dan --batas harus bilangan bulat >= 1, --jeda >= 0 (milidetik), --ulang >= 0.');
-
+        if ($opsi === null) {
             return self::FAILURE;
         }
 
+        ['mulai' => $mulai, 'batas' => $batas, 'jeda_ms' => $jeda, 'ulang_maks_per_kasus' => $ulang] = $opsi;
         $kasus = $this->muatKasus((string) $this->option('berkas'));
 
         if ($kasus === null) {
@@ -98,31 +116,28 @@ class AiEvaluasi extends Command
             // 429 = penyedia menolak karena batas laju, BUKAN kesalahan model. Tanpa pengulangan, kasusnya
             // tercatat 'galat' dan hilang dari penyebut akurasi, sehingga angka akhir dihitung atas sampel
             // yang jauh lebih kecil tanpa terlihat. Ulangi dengan tunggu mundur eksponensial.
-            $r = $this->jalankanKasus($llm, $satu);
+            $hasilKasus = $this->jalankanKasus($llm, $satu);
 
-            for ($p = 1; $p <= $ulang && ($r['sibuk'] ?? false); $p++) {
+            for ($percobaan = 1; $percobaan <= $ulang && ($hasilKasus['sibuk'] ?? false); $percobaan++) {
                 $tunggu = max(
-                    (int) round(((float) ($r['retry_after'] ?? 0)) * 1000),
-                    max($jeda, 1000) * (2 ** $p),
+                    (int) round(((float) ($hasilKasus['retry_after'] ?? 0)) * 1000),
+                    max($jeda, 1000) * (2 ** $percobaan),
                 );
-                $this->line(sprintf('[%s] 429, menunggu %.1f detik lalu mengulang (%d/%d)', $satu['id'], $tunggu / 1000, $p, $ulang));
+                $this->line(sprintf('[%s] 429, menunggu %.1f detik lalu mengulang (%d/%d)', $satu['id'], $tunggu / 1000, $percobaan, $ulang));
                 usleep($tunggu * 1000);
                 $totalUlang++;
-                $r = $this->jalankanKasus($llm, $satu);
+                $hasilKasus = $this->jalankanKasus($llm, $satu);
             }
 
-            $hasil[] = $r;
-            $this->line(sprintf('[%s] %-8s %-34s %s', $r['id'], $r['status'], (string) ($r['tool_dipilih'] ?? '-'), $r['tool_benar'] ? 'benar' : 'salah'));
+            $hasil[] = $hasilKasus;
+            $this->line(sprintf('[%s] %-8s %-34s %s', $hasilKasus['id'], $hasilKasus['status'], (string) ($hasilKasus['tool_dipilih'] ?? '-'), $hasilKasus['tool_benar'] ? 'benar' : 'salah'));
         }
 
         $sesudah = $this->hitungTabel();
         $ringkasan = $this->susunRingkasan(
             $hasil,
             $llm->modelName(),
-            $mulai,
-            $batas,
-            $jeda,
-            $ulang,
+            $opsi,
             $totalUlang,
             $sebelum === $sesudah,
         );
@@ -143,9 +158,9 @@ class AiEvaluasi extends Command
     /** Alasan menolak berjalan (null = boleh). */
     private function tolakJalan(): ?string
     {
-        $ci = in_array(strtolower((string) (getenv('CI') ?: '')), ['1', 'true', 'yes'], true) || getenv('GITHUB_ACTIONS') !== false;
+        $diCi = in_array(strtolower((string) (getenv('CI') ?: '')), ['1', 'true', 'yes'], true) || getenv('GITHUB_ACTIONS') !== false;
 
-        if ($ci && ! app()->runningUnitTests()) {
+        if ($diCi && ! app()->runningUnitTests()) {
             return 'Perintah ini memanggil LLM sungguhan dan tidak boleh dijalankan di CI. Jalankan manual di mesin pengembang/staging.';
         }
 
@@ -196,14 +211,14 @@ class AiEvaluasi extends Command
         }
 
         foreach ($data as $i => $k) {
-            $ok = is_array($k)
+            $valid = is_array($k)
                 && is_string($k['id'] ?? null)
                 && is_string($k['peran'] ?? null) && Role::tryFrom($k['peran']) !== null
                 && is_string($k['pesan'] ?? null) && trim($k['pesan']) !== ''
                 && is_string($k['tool'] ?? null)
                 && is_array($k['argumen'] ?? null);
 
-            if (! $ok) {
+            if (! $valid) {
                 $this->error('Kasus nomor '.($i + 1).' tidak valid (wajib: id, peran sah, pesan, tool, argumen).');
 
                 return null;
@@ -256,7 +271,7 @@ class AiEvaluasi extends Command
         $retryAfter = null;      // saran tunggu dari header Retry-After, bila penyedia mengirimkannya
 
         if ($perekam->toolCalls !== []) {
-            $panggilan = collect($perekam->toolCalls)->first(fn ($c) => $c->name === $kasus['tool']) ?? $perekam->toolCalls[0];
+            $panggilan = collect($perekam->toolCalls)->first(fn ($panggilanTool) => $panggilanTool->name === $kasus['tool']) ?? $perekam->toolCalls[0];
         } elseif ($perekam->ditolakPenyedia !== null) {
             $status = 'ditolak_penyedia';
         } elseif ($galat !== null) {
@@ -345,22 +360,20 @@ class AiEvaluasi extends Command
 
     /**
      * @param  list<array<string, mixed>>  $hasil
+     * @param  array{mulai: int, batas: ?int, jeda_ms: int, ulang_maks_per_kasus: int}  $opsi
      * @return array<string, mixed>
      */
     private function susunRingkasan(
         array $hasil,
         string $model,
-        int $mulai,
-        ?int $batas,
-        int $jeda,
-        int $ulang,
+        array $opsi,
         int $totalUlang,
         bool $dataTidakBerubah,
     ): array {
         $per = [];
 
-        foreach ($hasil as $r) {
-            $per[$r['modul']][] = $r;
+        foreach ($hasil as $hasilKasus) {
+            $per[$hasilKasus['modul']][] = $hasilKasus;
         }
 
         ksort($per);
@@ -368,14 +381,11 @@ class AiEvaluasi extends Command
         return [
             'dijalankan_pada' => now()->toIso8601String(),
             'model' => $model,
-            'mulai' => $mulai,
-            'batas' => $batas,
-            'jeda_ms' => $jeda,
-            'ulang_maks_per_kasus' => $ulang,
+            ...$opsi,
             'total_ulang' => $totalUlang,
             'data_tidak_berubah' => $dataTidakBerubah,
             'total' => $this->hitungGrup($hasil),
-            'per_modul' => array_map(fn (array $g) => $this->hitungGrup($g), $per),
+            'per_modul' => array_map(fn (array $grupModul) => $this->hitungGrup($grupModul), $per),
         ];
     }
 
@@ -387,8 +397,8 @@ class AiEvaluasi extends Command
      */
     private function hitungGrup(array $grup): array
     {
-        $dinilai = array_values(array_filter($grup, fn (array $r) => $r['status'] !== 'galat'));
-        $benar = count(array_filter($dinilai, fn (array $r) => $r['tool_benar']));
+        $dinilai = array_values(array_filter($grup, fn (array $hasilKasus) => $hasilKasus['status'] !== 'galat'));
+        $benar = count(array_filter($dinilai, fn (array $hasilKasus) => $hasilKasus['tool_benar']));
         $cocok = array_sum(array_column($dinilai, 'kolom_cocok'));
         $total = array_sum(array_column($dinilai, 'kolom_total'));
 
@@ -433,21 +443,21 @@ class AiEvaluasi extends Command
     /** @param  array<string, mixed>  $ringkasan */
     private function tampilkan(array $ringkasan): void
     {
-        $baris = fn (string $nama, array $g): array => [
+        $baris = fn (string $nama, array $grupModul): array => [
             $nama,
-            $g['kasus'],
-            $g['dinilai'],
-            $g['galat'],
-            $g['tool_benar'].'/'.$g['dinilai'],
-            $g['akurasi_tool'] === null ? '-' : $g['akurasi_tool'].'%',
-            $g['kolom_cocok'].'/'.$g['kolom_total'],
-            $g['akurasi_kolom'] === null ? '-' : $g['akurasi_kolom'].'%',
+            $grupModul['kasus'],
+            $grupModul['dinilai'],
+            $grupModul['galat'],
+            $grupModul['tool_benar'].'/'.$grupModul['dinilai'],
+            $grupModul['akurasi_tool'] === null ? '-' : $grupModul['akurasi_tool'].'%',
+            $grupModul['kolom_cocok'].'/'.$grupModul['kolom_total'],
+            $grupModul['akurasi_kolom'] === null ? '-' : $grupModul['akurasi_kolom'].'%',
         ];
 
         $rows = [];
 
-        foreach ($ringkasan['per_modul'] as $modul => $g) {
-            $rows[] = $baris((string) $modul, $g);
+        foreach ($ringkasan['per_modul'] as $modul => $grupModul) {
+            $rows[] = $baris((string) $modul, $grupModul);
         }
 
         $rows[] = $baris('TOTAL', $ringkasan['total']);

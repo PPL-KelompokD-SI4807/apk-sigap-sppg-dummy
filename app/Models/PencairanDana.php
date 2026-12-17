@@ -4,15 +4,15 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PencairanDana extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory, HasLampiran, Searchable, SoftDeletes;
+    use Auditable, BelongsToSppg, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'pencairan_danas';
 
@@ -43,11 +43,6 @@ class PencairanDana extends Model
     public function pengeluarans(): HasMany
     {
         return $this->hasMany(Pengeluaran::class);
-    }
-
-    public function pencatat(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'dicatat_oleh');
     }
 
     public function totalPengeluaran(): string

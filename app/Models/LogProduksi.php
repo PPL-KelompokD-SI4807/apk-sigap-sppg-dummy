@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
 use App\Models\Concerns\Berversi;
+use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Auth;
 
 class LogProduksi extends Model
 {
-    use Auditable, BelongsToSppg, Berversi, HasFactory, HasLampiran, Searchable, SoftDeletes;
+    use Auditable, BelongsToSppg, Berversi, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'log_produksis';
 
@@ -50,11 +51,6 @@ class LogProduksi extends Model
     public function jadwalProduksi(): BelongsTo
     {
         return $this->belongsTo(JadwalProduksi::class);
-    }
-
-    public function pencatat(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'dicatat_oleh');
     }
 
     /**

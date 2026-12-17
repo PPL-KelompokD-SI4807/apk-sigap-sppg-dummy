@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +16,7 @@ use LogicException;
  */
 class HargaPemasok extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory;
+    use Auditable, BelongsToSppg, HasFactory, MemilikiPencatat;
 
     protected $table = 'harga_pemasoks';
 
@@ -53,10 +54,5 @@ class HargaPemasok extends Model
     public function bahanBaku(): BelongsTo
     {
         return $this->belongsTo(BahanBaku::class)->withTrashed();
-    }
-
-    public function pencatat(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'dicatat_oleh');
     }
 }

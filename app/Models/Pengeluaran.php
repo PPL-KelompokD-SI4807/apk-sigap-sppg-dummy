@@ -7,6 +7,7 @@ use App\Enums\StatusPersetujuanPengeluaran;
 use App\Enums\SubKategoriPengeluaran;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Pengeluaran extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory, HasLampiran, Searchable, SoftDeletes;
+    use Auditable, BelongsToSppg, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'pengeluarans';
 
@@ -67,11 +68,6 @@ class Pengeluaran extends Model
     public function pemasok(): BelongsTo
     {
         return $this->belongsTo(Pemasok::class);
-    }
-
-    public function pencatat(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'dicatat_oleh');
     }
 
     public function persetujuans(): HasMany

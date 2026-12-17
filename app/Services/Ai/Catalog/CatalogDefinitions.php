@@ -109,6 +109,19 @@ final class CatalogDefinitions
     public static function all(): array
     {
         return [
+            ...self::penggunaDanLayanan(),
+            ...self::bahanDanGizi(),
+            ...self::produksiDanMutu(),
+            ...self::distribusi(),
+            ...self::keuangan(),
+            ...self::keluhanDanRekap(),
+        ];
+    }
+
+    /** @return list<ResourceSpec> */
+    private static function penggunaDanLayanan(): array
+    {
+        return [
             // 1. Data Pengguna (Login Akun): baca saja; tanpa telepon/telegram.
             new ResourceSpec(
                 key: 'pengguna', module: 'pengguna', label: 'pengguna', model: User::class, actions: ['R'],
@@ -174,7 +187,13 @@ final class CatalogDefinitions
                 exclude: ['catatan_alergi'],
                 initials: ['nama'],
             ),
+        ];
+    }
 
+    /** @return list<ResourceSpec> */
+    private static function bahanDanGizi(): array
+    {
+        return [
             // 6. Data Bahan Baku (+ mutasi stok lewat CatatMutasiStokTool).
             new ResourceSpec(
                 key: 'bahan_baku', module: 'bahan-baku', label: 'bahan baku', model: BahanBaku::class,
@@ -222,7 +241,13 @@ final class CatalogDefinitions
                 store: StoreStandarGiziRequest::class, update: StoreStandarGiziRequest::class, routeParameter: 'standar_gizi',
                 marker: 'standar_gizi',
             ),
+        ];
+    }
 
+    /** @return list<ResourceSpec> */
+    private static function produksiDanMutu(): array
+    {
+        return [
             // 9. Data Jadwal Produksi dan Distribusi (sub-jenis mengikuti unit relawan).
             new ResourceSpec(
                 key: 'jadwal_produksi', module: 'jadwal', label: 'jadwal produksi', model: JadwalProduksi::class,
@@ -270,7 +295,13 @@ final class CatalogDefinitions
                 store: StorePemeriksaanMutuRequest::class, update: UpdatePemeriksaanMutuRequest::class, routeParameter: 'pemeriksaan_mutu',
                 exclude: ['versi'], berversi: true,
             ),
+        ];
+    }
 
+    /** @return list<ResourceSpec> */
+    private static function distribusi(): array
+    {
+        return [
             // 12. Data Armada dan Pengemudi: nomor SIM dan HP pengemudi tidak disajikan/ditawarkan.
             new ResourceSpec(
                 key: 'armada', module: 'armada', label: 'armada', model: Armada::class,
@@ -302,7 +333,13 @@ final class CatalogDefinitions
                 exclude: ['latitude', 'longitude'],
                 berkas: true,
             ),
+        ];
+    }
 
+    /** @return list<ResourceSpec> */
+    private static function keuangan(): array
+    {
+        return [
             // 14. Data Keuangan: pencairan dana + pengeluaran (nominal rupiah bulat). Juga dibaca investor (R): catatan
             //     pencairan dan uraian pengeluaran (teks bebas akuntan, dapat memuat nama/HP/no. rekening) ke LLM hanya
             //     versi tersamar + terpotong (minimisasi data, UU PDP).
@@ -352,7 +389,13 @@ final class CatalogDefinitions
                 // Ringkasan chat dari server: nama bahan/pemasok + total, tanpa id internal.
                 kelasTulis: PembelianBahanWriteTool::class,
             ),
+        ];
+    }
 
+    /** @return list<ResourceSpec> */
+    private static function keluhanDanRekap(): array
+    {
+        return [
             // 15. Data Feedback dan Keluhan (deskripsi ditulis pengguna lain: DATA tak tepercaya). Deskripsi dan
             // tindak lanjut dapat memuat nama anak/kontak (R06a-S-05): ke LLM hanya versi tersamar + terpotong.
             new ResourceSpec(

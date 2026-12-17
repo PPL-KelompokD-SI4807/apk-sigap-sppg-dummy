@@ -178,13 +178,7 @@ final class RecordPresenter
         }
 
         if ($value instanceof CarbonInterface) {
-            $cast = $model !== null && $column !== null ? (string) ($model->getCasts()[$column] ?? '') : '';
-
-            if (str_starts_with($cast, 'date:') || $cast === 'date') {
-                return $value->toDateString();
-            }
-
-            return Carbon::instance($value)->setTimezone((string) config('operasional.timezone', 'Asia/Jakarta'))->format('Y-m-d H:i');
+            return self::dateValue($value, $model, $column);
         }
 
         if (is_array($value)) {
@@ -199,19 +193,31 @@ final class RecordPresenter
             return $rupiah ? (int) round($value) : $value;
         }
 
-        if (is_string($value)) {
-            if ($column !== null && str_starts_with($column, 'jam_') && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $value) === 1) {
-                return substr($value, 0, 5);
-            }
+        return is_string($value) ? self::stringValue($value, $model, $column, $rupiah, $maxText) : null;
+    }
 
-            if (is_numeric($value) && $model !== null && $column !== null && str_starts_with((string) ($model->getCasts()[$column] ?? ''), 'decimal')) {
-                return $rupiah ? (int) round((float) $value) : (float) $value;
-            }
-
-            return self::text($value, $maxText);
+    private static function stringValue(string $value, ?Model $model, ?string $column, bool $rupiah, int $maxText): string|int|float
+    {
+        if ($column !== null && str_starts_with($column, 'jam_') && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $value) === 1) {
+            return substr($value, 0, 5);
         }
 
-        return null;
+        if (is_numeric($value) && $model !== null && $column !== null && str_starts_with((string) ($model->getCasts()[$column] ?? ''), 'decimal')) {
+            return $rupiah ? (int) round((float) $value) : (float) $value;
+        }
+
+        return self::text($value, $maxText);
+    }
+
+    private static function dateValue(CarbonInterface $value, ?Model $model, ?string $column): string
+    {
+        $cast = $model !== null && $column !== null ? (string) ($model->getCasts()[$column] ?? '') : '';
+
+        if (str_starts_with($cast, 'date:') || $cast === 'date') {
+            return $value->toDateString();
+        }
+
+        return Carbon::instance($value)->setTimezone((string) config('operasional.timezone', 'Asia/Jakarta'))->format('Y-m-d H:i');
     }
 
     /** Inisial nama orang untuk LLM, mis. "Ahmad Santoso" -> "A.S." (nama lengkap hanya di Mini App). */
@@ -223,7 +229,7 @@ final class RecordPresenter
             return null;
         }
 
-        return implode('', array_map(fn (string $w) => mb_strtoupper(mb_substr($w, 0, 1)).'.', array_slice($words, 0, 4)));
+        return implode('', array_map(fn (string $word) => mb_strtoupper(mb_substr($word, 0, 1)).'.', array_slice($words, 0, 4)));
     }
 
     /**
@@ -246,8 +252,8 @@ final class RecordPresenter
         $teks = self::redactContactOrNull($value);
 
         if ($kamus === null || ! $kamus->tersedia()) {
-            $teks = $teks === null ? null : preg_replace_callback('/\b\p{Lu}[\p{L}\'’]*/u', function (array $m): string {
-                $kata = $m[0];
+            $teks = $teks === null ? null : preg_replace_callback('/\b\p{Lu}[\p{L}\'’]*/u', function (array $cocok): string {
+                $kata = $cocok[0];
 
                 return in_array(mb_strtolower($kata), self::KATA_UMUM, true) ? $kata : mb_substr($kata, 0, 1).'.';
             }, $teks);
@@ -258,12 +264,12 @@ final class RecordPresenter
         // 1. Nama sesudah penanda orang.
         $teks = $teks === null ? null : preg_replace_callback(
             self::polaPenanda(),
-            fn (array $m): string => self::samarkanPenanda($m['penanda']).$m['pemisah'].self::samarkanDeret($m['deret']),
+            fn (array $cocok): string => self::samarkanPenanda($cocok['penanda']).$cocok['pemisah'].self::samarkanDeret($cocok['deret']),
             $teks,
         );
         // 2. Bagian nama orang terdaftar di mana pun dalam teks.
-        $teks = $teks === null ? null : preg_replace_callback('/\b\p{Lu}[\p{L}\'’]*/u', function (array $m) use ($kamus): string {
-            $kata = $m[0];
+        $teks = $teks === null ? null : preg_replace_callback('/\b\p{Lu}[\p{L}\'’]*/u', function (array $cocok) use ($kamus): string {
+            $kata = $cocok[0];
 
             return ! in_array(mb_strtolower($kata), self::KATA_UMUM, true) && $kamus->memuat($kata) ? mb_substr($kata, 0, 1).'.' : $kata;
         }, $teks);
@@ -302,7 +308,7 @@ final class RecordPresenter
     {
         $penanda = self::PENANDA_ORANG;
         usort($penanda, fn (string $a, string $b) => strlen($b) <=> strlen($a));
-        $alternatif = implode('|', array_map(fn (string $p) => str_replace(' ', '\s', preg_quote($p, '/')), $penanda));
+        $alternatif = implode('|', array_map(fn (string $label) => str_replace(' ', '\s', preg_quote($label, '/')), $penanda));
 
         return '/(?<![\p{L}\p{N}.])(?<penanda>(?i:'.$alternatif.'))(?<pemisah>\.?\s)(?<deret>\p{Lu}[\p{L}\'’]*(?:\.?\s\p{Lu}[\p{L}\'’]*){0,5})/u';
     }
@@ -367,7 +373,7 @@ final class RecordPresenter
         // disamarkan, mis. "Jl. Raya Lembang 45 40391", "RW.005 40115", "No 123 456", dan tanggal
         // "Posyandu Melati 17-08-1945". Ini aman (hanya menyamarkan lebih banyak, tidak membocorkan); alamat
         // yang ditulis dengan pemisah kata/koma, mis. "No. 12 RT 03/RW 05, Kel. X, 40115", tetap utuh.
-        $samarkan = fn (array $m): string => ($m['rp'] ?? '') !== '' ? $m[0] : self::REDACTED;
+        $samarkan = fn (array $cocok): string => ($cocok['rp'] ?? '') !== '' ? $cocok[0] : self::REDACTED;
         $teks = $teks === null ? null : preg_replace_callback('/(?<rp>'.self::RUPIAH.')|[+\x{FF0B}]?'.self::ANGKA.'(?:[\s.\x{FF0E}\p{Pd}'.self::PEMISAH_LAIN.']?'.self::ANGKA.'){5,}/u', $samarkan, $teks);
 
         return $teks === null ? null : preg_replace_callback('/(?<rp>'.self::RUPIAH.')|[+\x{FF0B}]?'.self::ANGKA.'(?:\s?[.\x{FF0E}\p{Pd}'.self::PEMISAH_LAIN.']?\s?'.self::ANGKA.'){9,}/u', $samarkan, $teks);
@@ -404,11 +410,11 @@ final class RecordPresenter
         if (! mb_check_encoding($value, 'UTF-8')) {
             // Ambil hanya urutan UTF-8 yang sah (mode byte, tanpa /u); byte rusak dibuang sehingga digit di
             // kedua sisinya menyatu kembali dan tetap tertangkap pola NIK/HP.
-            if (preg_match_all('/[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}/', $value, $m) === false) {
+            if (preg_match_all('/[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}/', $value, $cocok) === false) {
                 return null;
             }
 
-            $value = implode('', $m[0]);
+            $value = implode('', $cocok[0]);
         }
 
         $value = preg_replace('/[\p{Cf}\x{034F}\x{180E}\x{FE00}-\x{FE0F}]|(?![\t\n\r])\p{Cc}/u', '', $value);

@@ -31,12 +31,7 @@ class Pbi13BuktiDistribusiTest extends KasusDusk
 
         $this->browse(function (Browser $browser) use ($bukti): void {
             $this->masuk($browser);
-            $tautan = '.cards a[href="#/bukti-distribusi/'.$bukti->id.'"]';
-            $this->buka($browser, '/bukti-distribusi')
-                ->waitFor($tautan)
-                ->assertSeeIn($tautan, '115/120 porsi')
-                ->click($tautan)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/bukti-distribusi', $bukti->id, '115/120 porsi')
                 ->assertSeeIn('.detail', 'PIC Uji Serah Terima')
                 ->assertSeeIn('.detail', 'BA-DUSK-013')
                 ->assertSeeIn('.detail', 'Lima kemasan dikembalikan');

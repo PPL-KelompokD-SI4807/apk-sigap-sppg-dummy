@@ -80,6 +80,12 @@ class TelegramUpdateHandler
             return;
         }
 
+        $this->pesanPribadi($update, $message);
+    }
+
+    /** @param array<string, mixed> $message */
+    private function pesanPribadi(TelegramUpdate $update, array $message): void
+    {
         $from = $message['from'] ?? null;
         $chatId = $message['chat']['id'] ?? null;
 
@@ -92,8 +98,7 @@ class TelegramUpdateHandler
         $text = is_string($message['text'] ?? null) ? trim($message['text']) : null;
 
         // Batas perintah per pengirim (anti-banjir): lewat batas -> diabaikan tanpa balasan.
-        if ($text !== null && preg_match('/^\/(start|bantuan|help|menu|'.self::polaPintasan().')(?:@[A-Za-z0-9_]+)?(?:\s|$)/i', $text) === 1
-            && ! RateLimiter::attempt('tg:cmd:'.$from['id'], (int) config('telegram.perintah_rate', 20), fn () => true, 60)) {
+        if ($this->perintahDibatasi($text, $from['id'])) {
             $this->finish($update, 'dibatasi');
 
             return;
@@ -123,6 +128,12 @@ class TelegramUpdateHandler
         }
 
         $this->pesanPengguna($update, $user, $chatId, $message, $text);
+    }
+
+    private function perintahDibatasi(?string $text, int $pengirim): bool
+    {
+        return $text !== null && preg_match('/^\/(start|bantuan|help|menu|'.self::polaPintasan().')(?:@[A-Za-z0-9_]+)?(?:\s|$)/i', $text) === 1
+            && ! RateLimiter::attempt('tg:cmd:'.$pengirim, (int) config('telegram.perintah_rate', 20), fn () => true, 60);
     }
 
     private function pesanPengguna(TelegramUpdate $update, User $user, int $chatId, array $message, ?string $text): void

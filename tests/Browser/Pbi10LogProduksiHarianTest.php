@@ -28,12 +28,7 @@ class Pbi10LogProduksiHarianTest extends KasusDusk
 
         $this->browse(function (Browser $browser) use ($log): void {
             $this->masuk($browser);
-            $tautan = '.cards a[href="#/log-produksi/'.$log->id.'"]';
-            $this->buka($browser, '/log-produksi')
-                ->waitFor($tautan)
-                ->assertSeeIn($tautan, 'Menu Uji Log Produksi')
-                ->click($tautan)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/log-produksi', $log->id, 'Menu Uji Log Produksi')
                 ->assertSeeIn('.detail', '300')
                 ->assertSeeIn('.detail', '75%')
                 ->assertSeeIn('.detail', 'Kompor cadangan dipakai');
