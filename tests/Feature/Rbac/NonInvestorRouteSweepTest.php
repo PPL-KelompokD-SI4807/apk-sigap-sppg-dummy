@@ -51,8 +51,6 @@ class NonInvestorRouteSweepTest extends TestCase
 
     protected int $sppgA;
 
-    protected int $sppgB;
-
     protected User $kepalaA;
 
     protected User $rekanA;
@@ -76,7 +74,7 @@ class NonInvestorRouteSweepTest extends TestCase
         ]);
 
         $this->sppgA = $this->createSppg('SPPG A');
-        $this->sppgB = $this->createSppg('SPPG B');
+        $this->createSppg('SPPG B');
 
         $this->kepalaA = User::factory()->role(Role::KepalaSppg)->create(['sppg_id' => $this->sppgA]);
         $this->rekanA = User::factory()->role(Role::StafGudang)->create(['sppg_id' => $this->sppgA]);
@@ -145,6 +143,38 @@ class NonInvestorRouteSweepTest extends TestCase
             'pemasok_id' => $pemasok->id,
             'dicatat_oleh' => $this->rekanA->id,
         ]);
+        $akun = $this->parameterAkun();
+
+        $this->params = [
+            ...$akun,
+            'armada' => $armada->id,
+            'pengemudi' => $pengemudi->id,
+            'bahan_baku' => $bahan->id,
+            'buktiDistribusi' => $bukti->id,
+            'jadwal_distribusi' => $jadwalDistribusi->id,
+            'jadwal' => $jadwalProduksi->id,
+            'keluhan' => $keluhan->id,
+            'pencairanDana' => $pencairan->id,
+            'pengeluaran' => $pengeluaran->id,
+            'lampiran' => $lampiran->id,
+            'log_produksi' => $logProduksi->id,
+            'standar_gizi' => $standarGizi->id,
+            'menu' => $menu->id,
+            'pemeriksaan_mutu' => $mutu->id,
+            'notifikasiPerjalanan' => $notifikasi->id,
+            'pemasok' => $pemasok->id,
+            'pembelian_bahan' => $pembelian->id,
+            'penerimaManfaat' => $penerima->id,
+            'sppg' => $this->sppgA,
+            'titikLayanan' => $titik->id,
+            'pengajuan' => $pengajuanMenu->id,
+            'rekapHarian' => $rekap->id,
+        ];
+    }
+
+    /** @return array<string, int|string> */
+    private function parameterAkun(): array
+    {
         $invitation = Invitation::factory()->create([
             'sppg_id' => $this->sppgA,
             'created_by' => $this->kepalaA->id,
@@ -163,34 +193,12 @@ class NonInvestorRouteSweepTest extends TestCase
         ]);
         $sesiToken = $this->rekanA->createToken('uji-sesi');
 
-        $this->params = [
-            'armada' => $armada->id,
-            'pengemudi' => $pengemudi->id,
+        return [
             'id' => $auditLog->id,
-            'bahan_baku' => $bahan->id,
-            'buktiDistribusi' => $bukti->id,
-            'jadwal_distribusi' => $jadwalDistribusi->id,
-            'jadwal' => $jadwalProduksi->id,
-            'keluhan' => $keluhan->id,
-            'pencairanDana' => $pencairan->id,
-            'pengeluaran' => $pengeluaran->id,
-            'lampiran' => $lampiran->id,
-            'log_produksi' => $logProduksi->id,
-            'standar_gizi' => $standarGizi->id,
-            'menu' => $menu->id,
-            'pemeriksaan_mutu' => $mutu->id,
-            'notifikasiPerjalanan' => $notifikasi->id,
-            'pemasok' => $pemasok->id,
-            'pembelian_bahan' => $pembelian->id,
-            'penerimaManfaat' => $penerima->id,
             'invitation' => $invitation->id,
             'permintaan' => $permintaanReset->id,
             'user' => $this->rekanA->id,
             'sesi' => $sesiToken->accessToken->id,
-            'sppg' => $this->sppgA,
-            'titikLayanan' => $titik->id,
-            'pengajuan' => $pengajuanMenu->id,
-            'rekapHarian' => $rekap->id,
             'uuid' => $aiDraft->uuid,
         ];
     }
@@ -403,14 +411,56 @@ class NonInvestorRouteSweepTest extends TestCase
      */
     private function diizinkan(User $user, string $name, string $method): ?bool
     {
-        $crud = static fn (string $modul): bool => match ($method) {
-            'GET' => Rbac::can($user, $modul, 'R'),
-            'POST' => Rbac::can($user, $modul, 'C'),
-            'PUT', 'PATCH' => Rbac::can($user, $modul, 'U'),
-            'DELETE' => Rbac::can($user, $modul, 'D'),
-            default => false,
+        // Pengecualian eksplisit didahulukan. Null berarti belum dipetakan, false tetap penolakan.
+        $khusus = $this->aksesKhusus($user, $name) ?? $this->aksesPenggunaDanKeuangan($user, $name);
+        if ($khusus !== null) {
+            return $khusus;
+        }
+
+        if (! str_starts_with($name, 'api.v1.')) {
+            return null;
+        }
+
+        $segmen = explode('.', $name, 4);
+        if (count($segmen) !== 4) {
+            return null;
+        }
+
+        $modul = $segmen[2];
+        $aksi = match ($method) {
+            'GET' => 'R',
+            'POST' => 'C',
+            'PUT', 'PATCH' => 'U',
+            'DELETE' => 'D',
+            default => null,
         };
 
+        // Fixture produksi dan distribusi dimiliki kepalaA. Relawan hanya boleh mengubah miliknya.
+        if ($user->role === Role::Relawan && $aksi === 'U'
+            && in_array($modul, ['distribusi', 'jadwal', 'bukti-distribusi', 'log-produksi'], true)) {
+            return false;
+        }
+
+        if ($modul === 'distribusi' || $modul === 'jadwal') {
+            $jenis = $modul === 'distribusi' ? 'distribusi' : 'produksi';
+
+            return $aksi !== null && Rbac::canForJenis($user, 'jadwal', $aksi, $jenis);
+        }
+
+        $hak = match ($modul) {
+            'armada', 'pengemudi' => 'armada',
+            'menu-gizi', 'standar-gizi' => 'menu-gizi',
+            'bahan-baku', 'bukti-distribusi', 'keluhan', 'keuangan', 'log-produksi', 'mutu',
+            'notifikasi-perjalanan', 'pemasok', 'pembelian-bahan', 'penerima-manfaat',
+            'pengguna', 'persetujuan-menu', 'rekap-harian', 'sppg', 'titik-layanan' => $modul,
+            default => null,
+        };
+
+        return $hak === null ? null : $aksi !== null && Rbac::can($user, $hak, $aksi);
+    }
+
+    private function aksesKhusus(User $user, string $name): ?bool
+    {
         // Rute lintas peran (scope per akun/SPPG aktif).
         if ($name === 'api.v1.sppg-saya' || $name === 'api.v1.ai-drafts.index') {
             return true;
@@ -430,11 +480,6 @@ class NonInvestorRouteSweepTest extends TestCase
             return $user->isAdmin();
         }
 
-        // Armada & Pengemudi (modul: armada).
-        if (str_starts_with($name, 'api.v1.armada.') || str_starts_with($name, 'api.v1.pengemudi.')) {
-            return $crud('armada');
-        }
-
         // Bahan Baku & Mutasi Stok (modul: bahan-baku + aksi lihat-mutasi-stok).
         if ($name === 'api.v1.bahan-baku.mutasi.index') {
             return Rbac::can($user, 'bahan-baku', 'R') && Rbac::canAction($user, 'lihat-mutasi-stok');
@@ -444,80 +489,58 @@ class NonInvestorRouteSweepTest extends TestCase
             return Rbac::can($user, 'bahan-baku', 'U');
         }
 
-        if (str_starts_with($name, 'api.v1.bahan-baku.')) {
-            return $crud('bahan-baku');
+        // Data uji ini dicatat atau dipicu oleh kepalaA.
+        if ($user->role === Role::Relawan && in_array($name, [
+            'api.v1.bukti-distribusi.show',
+            'api.v1.keluhan.show',
+            'api.v1.notifikasi-perjalanan.show',
+            'api.v1.notifikasi-perjalanan.status',
+        ], true)) {
+            return false;
         }
 
-        // Bukti Distribusi (modul: bukti-distribusi; relawan hanya unit distribusi & catatan/tugas sendiri).
-        if ($name === 'api.v1.bukti-distribusi.show') {
-            if ($user->role === Role::Relawan) {
-                return false; // Fixture dicatat oleh kepalaA.
-            }
-
-            return $crud('bukti-distribusi');
-        }
-
-        if (str_starts_with($name, 'api.v1.bukti-distribusi.')) {
-            if ($user->role === Role::Relawan && in_array($method, ['PUT', 'PATCH'], true)) {
-                return false; // Fixture dimiliki kepalaA (bukan milik relawan sendiri).
-            }
-
-            return $crud('bukti-distribusi');
-        }
-
-        // Jadwal Produksi & Distribusi (modul: jadwal + unit_rules jenis + own_same_day).
         if ($name === 'api.v1.jadwal.produksi-ringkas') {
             return Rbac::can($user, 'jadwal', 'R');
         }
 
-        if (str_starts_with($name, 'api.v1.distribusi.')) {
-            if ($user->role === Role::Relawan && in_array($method, ['PUT', 'PATCH'], true)) {
-                return false; // Fixture dimiliki kepalaA.
-            }
-
-            return match ($method) {
-                'GET' => Rbac::canForJenis($user, 'jadwal', 'R', 'distribusi'),
-                'POST' => Rbac::canForJenis($user, 'jadwal', 'C', 'distribusi'),
-                'PUT', 'PATCH' => Rbac::canForJenis($user, 'jadwal', 'U', 'distribusi'),
-                'DELETE' => Rbac::canForJenis($user, 'jadwal', 'D', 'distribusi'),
-                default => false,
-            };
+        // Menu & Standar Gizi (modul: menu-gizi + persetujuan-menu untuk ajukan).
+        if ($name === 'api.v1.menu-gizi.ajukan') {
+            return Rbac::can($user, 'persetujuan-menu', 'C');
         }
 
-        if (str_starts_with($name, 'api.v1.jadwal.')) {
-            if ($user->role === Role::Relawan && in_array($method, ['PUT', 'PATCH'], true)) {
-                return false; // Fixture dimiliki kepalaA.
-            }
-
-            return match ($method) {
-                'GET' => Rbac::canForJenis($user, 'jadwal', 'R', 'produksi'),
-                'POST' => Rbac::canForJenis($user, 'jadwal', 'C', 'produksi'),
-                'PUT', 'PATCH' => Rbac::canForJenis($user, 'jadwal', 'U', 'produksi'),
-                'DELETE' => Rbac::canForJenis($user, 'jadwal', 'D', 'produksi'),
-                default => false,
-            };
+        if ($name === 'api.v1.menu-gizi.rincian-biaya') {
+            return Rbac::can($user, 'menu-gizi', 'R')
+                && (Rbac::can($user, 'persetujuan-menu', 'R') || Rbac::can($user, 'pemasok', 'R'));
         }
 
-        // Keluhan (modul: keluhan; relawan hanya membaca keluhan yang dicatatnya sendiri).
-        if ($name === 'api.v1.keluhan.show') {
-            if ($user->role === Role::Relawan) {
-                return false; // Fixture dicatat oleh kepalaA.
-            }
-
-            return $crud('keluhan');
+        if ($name === 'api.v1.pembelian-bahan.verifikasi') {
+            return Rbac::canDecide($user, 'pembelian-bahan');
         }
 
-        if (str_starts_with($name, 'api.v1.keluhan.')) {
-            return $crud('keluhan');
+        if ($name === 'api.v1.penerima-manfaat.agregat') {
+            return Rbac::canAggregate($user, 'penerima-manfaat');
         }
 
+        if ($name === 'api.v1.persetujuan-menu.keputusan') {
+            return Rbac::canDecide($user, 'persetujuan-menu');
+        }
+
+        if ($name === 'api.v1.sppg.saldo-awal') {
+            return in_array($user->role, [Role::Admin, Role::Akuntan], true);
+        }
+
+        if ($name === 'api.v1.titik-layanan.undangan-pic') {
+            return Rbac::can($user, 'titik-layanan', 'U');
+        }
+
+        return null;
+    }
+
+    private function aksesPenggunaDanKeuangan(User $user, string $name): ?bool
+    {
         // Keuangan: Pencairan Dana & Pengeluaran (modul: keuangan + keputusan pengeluaran).
         if ($name === 'api.v1.keuangan.pengeluaran.keputusan') {
             return Rbac::canDecide($user, 'keuangan');
-        }
-
-        if (str_starts_with($name, 'api.v1.keuangan.')) {
-            return $crud('keuangan');
         }
 
         // Lampiran: show terikat induk Pengeluaran, store tertunda untuk modul keluhan.
@@ -532,70 +555,6 @@ class NonInvestorRouteSweepTest extends TestCase
         // Laporan BGN (modul: keuangan + aksi lihat-laporan-bgn).
         if (str_starts_with($name, 'api.v1.laporan-bgn.')) {
             return Rbac::can($user, 'keuangan', 'R') && Rbac::canAction($user, 'lihat-laporan-bgn');
-        }
-
-        // Log Produksi (modul: log-produksi; relawan hanya dapur, U hanya own_same_day).
-        if (str_starts_with($name, 'api.v1.log-produksi.')) {
-            if ($user->role === Role::Relawan && in_array($method, ['PUT', 'PATCH'], true)) {
-                return false; // Fixture dimiliki kepalaA.
-            }
-
-            return $crud('log-produksi');
-        }
-
-        // Menu & Standar Gizi (modul: menu-gizi + persetujuan-menu untuk ajukan).
-        if ($name === 'api.v1.menu-gizi.ajukan') {
-            return Rbac::can($user, 'persetujuan-menu', 'C');
-        }
-
-        if ($name === 'api.v1.menu-gizi.rincian-biaya') {
-            return Rbac::can($user, 'menu-gizi', 'R')
-                && (Rbac::can($user, 'persetujuan-menu', 'R') || Rbac::can($user, 'pemasok', 'R'));
-        }
-
-        if (str_starts_with($name, 'api.v1.menu-gizi.') || str_starts_with($name, 'api.v1.standar-gizi.')) {
-            return $crud('menu-gizi');
-        }
-
-        // Pemeriksaan Mutu (modul: mutu).
-        if (str_starts_with($name, 'api.v1.mutu.')) {
-            return $crud('mutu');
-        }
-
-        // Notifikasi Perjalanan (modul: notifikasi-perjalanan; relawan hanya unit distribusi & record milik sendiri).
-        if (in_array($name, ['api.v1.notifikasi-perjalanan.show', 'api.v1.notifikasi-perjalanan.status'], true)) {
-            if ($user->role === Role::Relawan) {
-                return false; // Fixture dipicu oleh kepalaA.
-            }
-
-            return $crud('notifikasi-perjalanan');
-        }
-
-        if (str_starts_with($name, 'api.v1.notifikasi-perjalanan.')) {
-            return $crud('notifikasi-perjalanan');
-        }
-
-        // Pemasok & Riwayat Harga (modul: pemasok).
-        if (str_starts_with($name, 'api.v1.pemasok.')) {
-            return $crud('pemasok');
-        }
-
-        // Pembelian Bahan & Verifikasi Akuntan (modul: pembelian-bahan + keputusan).
-        if ($name === 'api.v1.pembelian-bahan.verifikasi') {
-            return Rbac::canDecide($user, 'pembelian-bahan');
-        }
-
-        if (str_starts_with($name, 'api.v1.pembelian-bahan.')) {
-            return $crud('pembelian-bahan');
-        }
-
-        // Penerima Manfaat & Agregat (modul: penerima-manfaat).
-        if ($name === 'api.v1.penerima-manfaat.agregat') {
-            return Rbac::canAggregate($user, 'penerima-manfaat');
-        }
-
-        if (str_starts_with($name, 'api.v1.penerima-manfaat.')) {
-            return $crud('penerima-manfaat');
         }
 
         // Pengguna, Undangan, Permintaan Reset, Sesi, Kepemilikan SPPG (modul: pengguna).
@@ -615,42 +574,6 @@ class NonInvestorRouteSweepTest extends TestCase
         if ($name === 'api.v1.pengguna.show') {
             // Fixture {user} adalah rekanA; peran R* tidak boleh melihat profil pengguna lain.
             return Rbac::can($user, 'pengguna', 'R') && ! Rbac::isSelfOnly($user, 'pengguna', 'R');
-        }
-
-        if (str_starts_with($name, 'api.v1.pengguna.')) {
-            return $crud('pengguna');
-        }
-
-        // Persetujuan Menu (modul: persetujuan-menu + keputusan).
-        if ($name === 'api.v1.persetujuan-menu.keputusan') {
-            return Rbac::canDecide($user, 'persetujuan-menu');
-        }
-
-        if (str_starts_with($name, 'api.v1.persetujuan-menu.')) {
-            return $crud('persetujuan-menu');
-        }
-
-        // Rekap Harian (modul: rekap-harian).
-        if (str_starts_with($name, 'api.v1.rekap-harian.')) {
-            return $crud('rekap-harian');
-        }
-
-        // Data SPPG & Saldo Awal (modul: sppg).
-        if ($name === 'api.v1.sppg.saldo-awal') {
-            return in_array($user->role, [Role::Admin, Role::Akuntan], true);
-        }
-
-        if (str_starts_with($name, 'api.v1.sppg.')) {
-            return $crud('sppg');
-        }
-
-        // Titik Layanan & Undangan PIC (modul: titik-layanan).
-        if ($name === 'api.v1.titik-layanan.undangan-pic') {
-            return Rbac::can($user, 'titik-layanan', 'U');
-        }
-
-        if (str_starts_with($name, 'api.v1.titik-layanan.')) {
-            return $crud('titik-layanan');
         }
 
         return null;

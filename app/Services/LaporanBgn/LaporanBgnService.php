@@ -102,16 +102,7 @@ class LaporanBgnService
         $perTanggal = $this->porsi->perTanggal($sppgId, $awal, $akhir);
         $jumlah = $this->penerima->per15Kelompok($sppgId);
 
-        $kolom = [];
-
-        foreach ($this->rentang($awal, $akhir) as $t) {
-            $d = $perTanggal[$t->toDateString()] ?? null;
-            $ada = $d !== null && ($d['porsi'] + $d['food_sample'] + $d['uji_organoleptik']) > 0;
-
-            if ($t->dayOfWeekIso <= 5 || $ada) {
-                $kolom[$t->startOfWeek()->toDateString()][] = $t;
-            }
-        }
+        $kolom = $this->hariPerPekan($awal, $akhir, $perTanggal);
 
         $kunciKelompok = array_map(fn (KelompokPorsiBgn $k) => $k->value, KelompokPorsiBgn::cases());
         $kunciKelompok[] = KlasifikasiPenerimaService::BELUM;
@@ -193,6 +184,23 @@ class LaporanBgnService
             'total_periode' => ['porsi' => $totalPeriode['porsi'], 'biaya' => $totalPeriode['biaya']],
             'penyamaran' => $penyamaran,
         ];
+    }
+
+    /** Hari kerja selalu tampil. Akhir pekan hanya tampil bila ada kegiatan. */
+    private function hariPerPekan(CarbonImmutable $awal, CarbonImmutable $akhir, array $perTanggal): array
+    {
+        $kolom = [];
+
+        foreach ($this->rentang($awal, $akhir) as $t) {
+            $d = $perTanggal[$t->toDateString()] ?? null;
+            $ada = $d !== null && ($d['porsi'] + $d['food_sample'] + $d['uji_organoleptik']) > 0;
+
+            if ($t->dayOfWeekIso <= 5 || $ada) {
+                $kolom[$t->startOfWeek()->toDateString()][] = $t;
+            }
+        }
+
+        return $kolom;
     }
 
     /**
