@@ -2,6 +2,8 @@
 
 namespace App\Services\Ai\Eksekusi;
 
+use App\Support\SppgAktif;
+
 /**
  * Respons sub-request internal (status HTTP + isi JSON). Isi dapat memuat rahasia (token undangan): jangan
  * di-log atau disimpan; hanya diolah oleh tool pemilik (WriteDraftTool::olahHasil).
@@ -18,6 +20,23 @@ final class ResponsInternal
     public function sukses(): bool
     {
         return $this->status >= 200 && $this->status < 300;
+    }
+
+    /** Petakan respons non-2xx menjadi EksekusiDitolak sesuai kode hasil bot. */
+    public function sebagaiPenolakan(): EksekusiDitolak
+    {
+        // 409 SPPG aktif belum dipilih (ResolveSppgAktif) = penolakan konteks, bukan "data berubah".
+        $sppgBelumDipilih = ($this->json['alasan'] ?? null) === SppgAktif::BELUM_DIPILIH;
+
+        return match (true) {
+            in_array($this->status, [401, 403], true) || $sppgBelumDipilih => new EksekusiDitolak(HasilEksekusi::DITOLAK, null, $this->status),
+            $this->status === 404 => new EksekusiDitolak(HasilEksekusi::TIDAK_ADA, null, $this->status),
+            $this->status === 409 => new EksekusiDitolak(HasilEksekusi::BERUBAH, null, $this->status),
+            $this->status === 422 && in_array('ai_draft_id', $this->kunciGalat(), true) => new EksekusiDitolak(HasilEksekusi::TIDAK_BERLAKU, null, $this->status),
+            $this->status === 422 => new EksekusiDitolak(HasilEksekusi::VALIDASI, $this->pesanGalat(), $this->status),
+            $this->status === 429 => new EksekusiDitolak(HasilEksekusi::TERLALU_CEPAT, null, $this->status),
+            default => new EksekusiDitolak(HasilEksekusi::GAGAL, null, $this->status),
+        };
     }
 
     /** Pesan galat pertama dari server (pesan validasi/pesan galat API), bukan teks bebas pengguna. */
