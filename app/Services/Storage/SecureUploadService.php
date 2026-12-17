@@ -4,6 +4,7 @@ namespace App\Services\Storage;
 
 use App\Models\Lampiran;
 use App\Models\User;
+use ErrorException;
 use finfo;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Model;
@@ -306,33 +307,7 @@ class SecureUploadService
     /** @throws BerkasDitolak */
     private function periksa(UploadedFile $berkas): GambarSiap
     {
-        if (! $berkas->isValid()) {
-            throw new BerkasDitolak('Berkas gagal diunggah. Coba lagi.');
-        }
-
-        $jalur = $berkas->getRealPath();
-
-        if ($jalur === false || ! is_file($jalur) || is_link($jalur)) {
-            throw new BerkasDitolak('Berkas gagal diunggah. Coba lagi.');
-        }
-
-        $maks = (int) config('unggahan.maks_byte', 5 * 1024 * 1024);
-        $ukuran = filesize($jalur);
-
-        if ($ukuran === false || $ukuran === 0) {
-            throw new BerkasDitolak('Berkas kosong (0 byte).');
-        }
-
-        if ($ukuran > $maks) {
-            throw new BerkasDitolak(sprintf('Ukuran berkas maksimal %d MB.', intdiv($maks, 1024 * 1024)));
-        }
-
-        $isi = file_get_contents($jalur, false, null, 0, $maks + 1);
-
-        if ($isi === false || $isi === '' || strlen($isi) > $maks) {
-            throw new BerkasDitolak('Berkas tidak dapat dibaca.');
-        }
-
+        $isi = $this->bacaUnggahan($berkas);
         $mime = $this->deteksiMime($isi);
         [$lebar, $tinggi] = $this->periksaDimensi($isi, $mime);
         $this->tolakPolyglot($isi);
@@ -347,6 +322,45 @@ class SecureUploadService
         }
 
         return $hasil;
+    }
+
+    /** @throws BerkasDitolak */
+    private function bacaUnggahan(UploadedFile $berkas): string
+    {
+        if (! $berkas->isValid()) {
+            throw new BerkasDitolak('Berkas gagal diunggah. Coba lagi.');
+        }
+
+        $jalur = $berkas->getRealPath();
+
+        if ($jalur === false || ! is_file($jalur) || is_link($jalur)) {
+            throw new BerkasDitolak('Berkas gagal diunggah. Coba lagi.');
+        }
+
+        $maks = (int) config('unggahan.maks_byte', 5 * 1024 * 1024);
+
+        try {
+            $ukuran = filesize($jalur);
+
+            if ($ukuran === false || $ukuran === 0) {
+                throw new BerkasDitolak('Berkas kosong (0 byte).');
+            }
+
+            if ($ukuran > $maks) {
+                throw new BerkasDitolak(sprintf('Ukuran berkas maksimal %d MB.', intdiv($maks, 1024 * 1024)));
+            }
+
+            $isi = file_get_contents($jalur, false, null, 0, $maks + 1);
+        } catch (ErrorException) {
+            // Berkas sementara bisa tidak tersedia lagi setelah pemeriksaan ukuran.
+            throw new BerkasDitolak('Berkas tidak dapat dibaca.');
+        }
+
+        if ($isi === false || strlen($isi) !== $ukuran) {
+            throw new BerkasDitolak('Berkas tidak dapat dibaca.');
+        }
+
+        return $isi;
     }
 
     /** @throws BerkasDitolak */

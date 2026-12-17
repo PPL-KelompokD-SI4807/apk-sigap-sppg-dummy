@@ -117,11 +117,10 @@ class PetaHakAuthMeKontrakTest extends PetaHakTestCase
             $this->markTestSkipped('node atau fixture peta.js tidak tersedia.');
         }
 
-        // Impor dinamis lewat URL file:// agar jalur berkas Windows aman.
-        $jalur = ltrim(str_replace(chr(92), '/', (string) realpath(self::FIXTURE_JS)), '/');
+        // Node menangani drive Windows serta karakter khusus seperti # dan % pada jalur.
         $proses = new Process([$node, '--input-type=module', '-e',
-            'const m = await import(process.argv[1]); console.log(JSON.stringify(m.PROFIL));',
-            'file:///'.$jalur], null, null, null, 30);
+            'import { pathToFileURL } from "node:url"; const m = await import(pathToFileURL(process.argv[1]).href); console.log(JSON.stringify(m.PROFIL));',
+            self::FIXTURE_JS], null, null, null, 30);
         $proses->run();
         $this->assertTrue($proses->isSuccessful(), 'gagal memuat fixture: '.$proses->getErrorOutput());
 
