@@ -28,7 +28,8 @@ class Pbi02StatusPerjalananTest extends KasusDusk
                 ->waitFor('[role="dialog"]')
                 ->press('Ya, ubah')
                 ->waitUntilMissing('[role="dialog"]')
-                ->waitForTextIn('.detail dd:nth-of-type(2)', 'Tiba')
+                ->waitForTextIn('.detail', 'Tiba')
+                ->assertSeeIn('.detail', 'Waktu tiba')
                 ->assertDontSee('Tandai tiba');
         });
 
