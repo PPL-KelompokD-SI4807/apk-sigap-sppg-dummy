@@ -30,7 +30,7 @@ class NotifikasiInvestorTest extends PembelianTestCase
 
     private function diajukan(int $sppgId, int $id = 41, int $versi = 1): PengeluaranDiajukan
     {
-        return new PengeluaranDiajukan($id, $sppgId, $versi, 'energi', 750_000, '2026-11-10', '2026-11', 10_000_000, 2_500_000);
+        return new PengeluaranDiajukan(['id' => $id, 'sppgId' => $sppgId, 'versi' => $versi, 'kategori' => 'energi', 'nominal' => 750_000, 'tanggal' => '2026-11-10', 'periode' => '2026-11', 'anggaran' => 10_000_000, 'terpakai' => 2_500_000]);
     }
 
     public function test_pengeluaran_diajukan_hanya_ke_investor_pemilik_tanpa_uraian(): void
@@ -97,7 +97,7 @@ class NotifikasiInvestorTest extends PembelianTestCase
 
     public function test_keluhan_kritis_investor_tanpa_deskripsi_dan_peran_lain_tetap_lengkap(): void
     {
-        event(new KeluhanKritis(77, $this->sppgA, 'keracunan', 'kritis', null, 'SDN 4 Fiktif', null, 'Anak Budi Fiktif muntah, hubungi 0812-FIKTIF', '2026-11-10T10:00:00+07:00'));
+        event(new KeluhanKritis(['id' => 77, 'sppgId' => $this->sppgA, 'kategori' => 'keracunan', 'prioritas' => 'kritis', 'titikLayananId' => null, 'titikLayananNama' => 'SDN 4 Fiktif', 'jadwalProduksiId' => null, 'deskripsi' => 'Anak Budi Fiktif muntah, hubungi 0812-FIKTIF', 'dieskalasiPada' => '2026-11-10T10:00:00+07:00']));
 
         $this->assertEqualsCanonicalizing(
             [$this->chat($this->investorAB), $this->chat($this->kepalaA), $this->chat($this->ahliGiziA)],
@@ -116,7 +116,7 @@ class NotifikasiInvestorTest extends PembelianTestCase
         $this->assertNotContains($this->chat($this->investorC), $this->penerima());
 
         // Dedup per varian: kirim ulang event yang sama tidak menggandakan pesan.
-        event(new KeluhanKritis(77, $this->sppgA, 'keracunan', 'kritis', null, 'SDN 4 Fiktif', null, 'Anak Budi Fiktif muntah, hubungi 0812-FIKTIF', '2026-11-10T10:00:00+07:00'));
+        event(new KeluhanKritis(['id' => 77, 'sppgId' => $this->sppgA, 'kategori' => 'keracunan', 'prioritas' => 'kritis', 'titikLayananId' => null, 'titikLayananNama' => 'SDN 4 Fiktif', 'jadwalProduksiId' => null, 'deskripsi' => 'Anak Budi Fiktif muntah, hubungi 0812-FIKTIF', 'dieskalasiPada' => '2026-11-10T10:00:00+07:00']));
         $this->assertCount(3, $this->telegramCalls('sendMessage'));
     }
 
@@ -124,7 +124,7 @@ class NotifikasiInvestorTest extends PembelianTestCase
     {
         $sepi = $this->createSppg('SPPG Sepi');
         $this->investor([$sepi]);
-        event(new KeluhanKritis(78, $sepi, 'rasa', 'kritis', null, null, null, 'Deskripsi fiktif', '2026-11-10T10:00:00+07:00'));
+        event(new KeluhanKritis(['id' => 78, 'sppgId' => $sepi, 'kategori' => 'rasa', 'prioritas' => 'kritis', 'titikLayananId' => null, 'titikLayananNama' => null, 'jadwalProduksiId' => null, 'deskripsi' => 'Deskripsi fiktif', 'dieskalasiPada' => '2026-11-10T10:00:00+07:00']));
 
         // Investor menerima varian ringkas; varian lengkap tak punya penerima peran -> cadangan admin.
         $this->assertCount(2, $this->telegramCalls('sendMessage'));

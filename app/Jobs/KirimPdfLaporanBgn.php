@@ -32,18 +32,28 @@ class KirimPdfLaporanBgn implements ShouldQueue
 
     public int $timeout = 75;
 
+    public readonly int $userId;
+    public readonly int $chatId;
+    public readonly string $jenis;
+    public readonly int $sppgId;
+    public readonly string $awal;
+    public readonly string $akhir;
+    /** @var array{akuntan_id?: int|null, kepala_sppg_id?: int|null} */
+    public readonly array $penandatangan;
+
     /**
-     * @param  array{akuntan_id?: int|null, kepala_sppg_id?: int|null}  $penandatangan
+     * @param array{userId:int, chatId:int, jenis:string, sppgId:int, awal:string, akhir:string, penandatangan?:array{akuntan_id?: int|null, kepala_sppg_id?: int|null}} $data
      */
-    public function __construct(
-        public readonly int $userId,
-        public readonly int $chatId,
-        public readonly string $jenis,
-        public readonly int $sppgId,
-        public readonly string $awal,
-        public readonly string $akhir,
-        public readonly array $penandatangan = [],
-    ) {}
+    public function __construct(array $data)
+    {
+        $this->userId = $data['userId'];
+        $this->chatId = $data['chatId'];
+        $this->jenis = $data['jenis'];
+        $this->sppgId = $data['sppgId'];
+        $this->awal = $data['awal'];
+        $this->akhir = $data['akhir'];
+        $this->penandatangan = $data['penandatangan'] ?? [];
+    }
 
     /** @return list<int> */
     public function backoff(): array

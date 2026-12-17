@@ -14,36 +14,51 @@ abstract class PerjalananEvent implements ShouldDispatchAfterCommit
 {
     use Dispatchable;
 
-    public function __construct(
-        public readonly int $id,
-        public readonly int $sppgId,
-        public readonly int $jadwalDistribusiId,
-        public readonly int $titikLayananId,
-        public readonly string $titikLayananNama,
-        public readonly ?string $picNama,
-        public readonly ?int $picTelegramChatId,
-        public readonly bool $dialihkanKeKepala,
-        public readonly string $status,
-        public readonly string $estimasiTiba,
-    ) {}
+    public readonly int $id;
+    public readonly int $sppgId;
+    public readonly int $jadwalDistribusiId;
+    public readonly int $titikLayananId;
+    public readonly string $titikLayananNama;
+    public readonly ?string $picNama;
+    public readonly ?int $picTelegramChatId;
+    public readonly bool $dialihkanKeKepala;
+    public readonly string $status;
+    public readonly string $estimasiTiba;
+
+    /**
+     * @param array{id:int, sppgId:int, jadwalDistribusiId:int, titikLayananId:int, titikLayananNama:string, picNama:?string, picTelegramChatId:?int, dialihkanKeKepala:bool, status:string, estimasiTiba:string} $data
+     */
+    public function __construct(array $data)
+    {
+        $this->id = $data['id'];
+        $this->sppgId = $data['sppgId'];
+        $this->jadwalDistribusiId = $data['jadwalDistribusiId'];
+        $this->titikLayananId = $data['titikLayananId'];
+        $this->titikLayananNama = $data['titikLayananNama'];
+        $this->picNama = $data['picNama'];
+        $this->picTelegramChatId = $data['picTelegramChatId'];
+        $this->dialihkanKeKepala = $data['dialihkanKeKepala'];
+        $this->status = $data['status'];
+        $this->estimasiTiba = $data['estimasiTiba'];
+    }
 
     public static function dari(NotifikasiPerjalanan $n): static
     {
         $n->loadMissing('titikLayanan');
         $titik = $n->titikLayanan;
 
-        return new static(
-            id: (int) $n->id,
-            sppgId: (int) $n->sppg_id,
-            jadwalDistribusiId: (int) $n->jadwal_distribusi_id,
-            titikLayananId: (int) $n->titik_layanan_id,
-            titikLayananNama: (string) $titik?->nama,
-            picNama: $titik?->pic_nama,
-            picTelegramChatId: $titik?->pic_telegram_chat_id,
-            dialihkanKeKepala: (bool) $n->dialihkan_ke_kepala,
-            status: $n->status_perjalanan->value,
-            estimasiTiba: $n->estimasi_tiba->copy()->setTimezone(config('operasional.timezone'))->toIso8601String(),
-        );
+        return new static([
+            'id' => (int) $n->id,
+            'sppgId' => (int) $n->sppg_id,
+            'jadwalDistribusiId' => (int) $n->jadwal_distribusi_id,
+            'titikLayananId' => (int) $n->titik_layanan_id,
+            'titikLayananNama' => (string) $titik?->nama,
+            'picNama' => $titik?->pic_nama,
+            'picTelegramChatId' => $titik?->pic_telegram_chat_id,
+            'dialihkanKeKepala' => (bool) $n->dialihkan_ke_kepala,
+            'status' => $n->status_perjalanan->value,
+            'estimasiTiba' => $n->estimasi_tiba->copy()->setTimezone(config('operasional.timezone'))->toIso8601String(),
+        ]);
     }
 
     /** @return array<string, mixed> */
