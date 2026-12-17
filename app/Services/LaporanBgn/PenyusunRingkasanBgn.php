@@ -123,7 +123,6 @@ final class PenyusunRingkasanBgn extends PenyusunLaporanBgn
         return 'Rp'.number_format($n, 0, ',', '.');
     }
 
-
     /**
      * Rincian keuangan satu periode (30c dan 30d-A memakai angka yang sama dengan 30d-B).
      *

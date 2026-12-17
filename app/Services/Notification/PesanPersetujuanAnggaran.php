@@ -52,7 +52,6 @@ final class PesanPersetujuanAnggaran extends PenyusunPesanEvent
     /**
      * Pengeluaran menunggu persetujuan investor. TANPA `uraian` (teks bebas): kategori, nominal, tanggal,
      * serapan/sisa anggaran periode. Dedup per pengeluaran + versi (pengajuan ulang setelah diubah tetap terkirim).
-     *
      */
     public function pengeluaranDiajukan(KonteksEvent $konteks): NotificationMessage
     {
@@ -109,5 +108,4 @@ final class PesanPersetujuanAnggaran extends PenyusunPesanEvent
 
         return $this->message(new IsiPesanEvent($konteks, "{$name}:{$sppgId}:{$periode}", $html), ['Buka Keuangan', '/keuangan?sppg='.$sppgId]);
     }
-
 }

@@ -63,7 +63,7 @@ final class PenyusunPenerimaBgn extends PenyusunLaporanBgn
     }
 
     /**
-     * @param  array<string, mixed>|null  $d data produksi tanggal itu
+     * @param  array<string, mixed>|null  $d  data produksi tanggal itu
      * @param  array<string, int>  $alokasi
      * @return array<string, mixed>
      */
@@ -96,7 +96,7 @@ final class PenyusunPenerimaBgn extends PenyusunLaporanBgn
     /**
      * Kolom porsi per baris sasaran peserta didik atau non-peserta didik.
      *
-     * @param  array<string, int>  $nilai alokasi harian atau total bulan
+     * @param  array<string, int>  $nilai  alokasi harian atau total bulan
      * @return list<array{baris: string, porsi: int}>
      */
     private function kolomPorsi(array $nilai, bool $pesertaDidik): array

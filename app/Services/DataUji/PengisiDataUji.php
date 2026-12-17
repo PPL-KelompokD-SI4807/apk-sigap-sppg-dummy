@@ -723,6 +723,7 @@ final class PengisiDataUji
     private function pengeluaran(PencairanDana $pencairan, array $data): Pengeluaran
     {
         ['kategori' => $kategori, 'uraian' => $uraian, 'nominal' => $nominal, 'tanggal' => $tanggal, 'status' => $status, 'pemasokId' => $pemasokId] = $data;
+
         /** @var Pengeluaran */
         return $this->simpan(Pengeluaran::class, [
             'pencairan_dana_id' => $pencairan->getKey(),

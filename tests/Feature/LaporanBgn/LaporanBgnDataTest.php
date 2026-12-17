@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\Sppg;
 use App\Services\LaporanBgn\PenomoranLaporanService;
+use App\Services\LaporanBgn\PeriodeLaporan;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -330,8 +331,8 @@ class LaporanBgnDataTest extends LaporanBgnTestCase
         $sppg = Sppg::query()->findOrFail($this->sppgA);
         $awal = CarbonImmutable::parse('2026-11-01');
         $akhir = CarbonImmutable::parse('2026-11-15');
-        [$a, $baruA] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, new \App\Services\LaporanBgn\PeriodeLaporan($awal, $akhir), null);
-        [$b, $baruB] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, new \App\Services\LaporanBgn\PeriodeLaporan($awal, $akhir), null);
+        [$a, $baruA] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, new PeriodeLaporan($awal, $akhir), null);
+        [$b, $baruB] = $layanan->terbitkan($sppg, JenisLaporanBgn::DuaMingguan, new PeriodeLaporan($awal, $akhir), null);
 
         $this->assertFalse($baruA);
         $this->assertFalse($baruB);

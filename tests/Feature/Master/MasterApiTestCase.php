@@ -53,7 +53,7 @@ abstract class MasterApiTestCase extends TestCase
     }
 
     /** Titik layanan fixture di SPPG tertentu (tanpa pengguna login agar sppg_id tidak dipaksa scope). */
-    protected function titik(int $sppgId, array $attrs = []): TitikLayanan
+    protected function titikMaster(int $sppgId, array $attrs = []): TitikLayanan
     {
         $this->forgetActor();
 

@@ -8,6 +8,7 @@ use App\Services\Gizi\GiziService;
 use App\Support\Rbac;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /** @mixin Menu */
 class MenuResource extends JsonResource
@@ -67,8 +68,8 @@ class MenuResource extends JsonResource
         ];
     }
 
-    /** @return \Illuminate\Support\Collection<int, array<string, mixed>> */
-    private function bahan(Menu $m): \Illuminate\Support\Collection
+    /** @return Collection<int, array<string, mixed>> */
+    private function bahan(Menu $m): Collection
     {
         return $m->bahanBakus->map(fn ($b) => [
             'bahan_baku_id' => $b->id,

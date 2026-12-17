@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Http\Resources\Concerns\FormatsWib;
 use App\Http\Resources\Concerns\KolomDasar;
 use App\Models\NotifikasiPerjalanan;
+use App\Models\TitikLayanan;
 use App\Support\PetaHak;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -50,7 +51,7 @@ class NotifikasiPerjalananResource extends JsonResource
     }
 
     /** @return array<string, mixed>|null */
-    private function titikLayanan(?\App\Models\TitikLayanan $titik): ?array
+    private function titikLayanan(?TitikLayanan $titik): ?array
     {
         return $titik === null ? null : [
             'id' => $titik->id,

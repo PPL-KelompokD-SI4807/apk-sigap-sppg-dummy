@@ -60,6 +60,7 @@ final class HalamanPenerimaPdf extends HalamanLaporanPdf
 
         $tabel = new TabelPdf($this->pdf, $lebar, $rata, ['ukuran' => $lanskap ? 7.5 : 5.8, 'tinggiBaris' => $lanskap ? 4.2 : 3.3, 'pad' => $lanskap ? 1.0 : 0.6, 'ukuranKepala' => $lanskap ? 6.5 : 4.6]);
         $tabel->kepala([$baris1, $baris2]);
+
         return [$tabel, $belum];
     }
 

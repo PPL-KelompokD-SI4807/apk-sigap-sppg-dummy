@@ -65,11 +65,11 @@ final class HalamanBuktiPdf
 
     private function kepalaLampiran(): void
     {
-                $this->pdf->SetFont('Helvetica', 'B', 11);
-                $this->pdf->Cell(0, 6, 'LAMPIRAN BUKTI', 0, 1, 'C');
-                $this->pdf->SetFont('Helvetica', 'I', 7.5);
-                $this->pdf->MultiCell(0, 3.8, Teks::tetap('Foto nota/bukti di bawah dilampirkan terpisah dari format laporan BGN; diperkecil untuk keperluan cetak.'), 0, 'C');
-                $this->pdf->Ln(2);
+        $this->pdf->SetFont('Helvetica', 'B', 11);
+        $this->pdf->Cell(0, 6, 'LAMPIRAN BUKTI', 0, 1, 'C');
+        $this->pdf->SetFont('Helvetica', 'I', 7.5);
+        $this->pdf->MultiCell(0, 3.8, Teks::tetap('Foto nota/bukti di bawah dilampirkan terpisah dari format laporan BGN; diperkecil untuk keperluan cetak.'), 0, 'C');
+        $this->pdf->Ln(2);
     }
 
     /** Satu foto bukti beserta labelnya; mengembalikan nomor bukti berikutnya. */
@@ -93,6 +93,7 @@ final class HalamanBuktiPdf
         } else {
             $this->pdf->SetY($y + $tinggiKotak + 4);
         }
+
         return $i;
     }
 }

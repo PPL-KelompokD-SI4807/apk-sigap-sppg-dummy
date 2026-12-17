@@ -6,6 +6,7 @@ use App\Http\Resources\Concerns\FormatsWib;
 use App\Http\Resources\Concerns\KolomDasar;
 use App\Http\Resources\LampiranResource;
 use App\Models\BuktiDistribusi;
+use App\Models\JadwalDistribusi;
 use App\Models\Lampiran;
 use App\Support\PetaHak;
 use Illuminate\Http\Request;
@@ -50,7 +51,7 @@ class BuktiDistribusiResource extends JsonResource
     }
 
     /** @return array<string, mixed>|null */
-    private function jadwalDistribusi(?\App\Models\JadwalDistribusi $jadwal): ?array
+    private function jadwalDistribusi(?JadwalDistribusi $jadwal): ?array
     {
         return $jadwal === null ? null : [
             'id' => $jadwal->id,

@@ -107,5 +107,4 @@ abstract class PenyusunPesanEvent
     {
         return Carbon::now((string) config('operasional.timezone', 'Asia/Jakarta'))->toDateString();
     }
-
 }

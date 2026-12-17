@@ -288,5 +288,4 @@ final class PenyusunPorsiBgn extends PenyusunLaporanBgn
 
         return ['per_hari' => $perHari, 'total_porsi' => array_sum(array_column($perHari, 'porsi')), 'total_biaya' => array_sum(array_column($perHari, 'biaya')), 'penanda' => null];
     }
-
 }

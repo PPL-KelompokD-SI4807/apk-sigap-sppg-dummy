@@ -28,7 +28,6 @@ final class PesanKeluhanPerjalanan extends PenyusunPesanEvent
     /**
      * Varian investor: hanya kategori + titik layanan; TANPA deskripsi (teks bebas pelapor, dapat memuat
      * nama anak/kontak). Dedup terpisah dari varian lengkap.
-     *
      */
     public function keluhanKritisInvestor(KonteksEvent $konteks): NotificationMessage
     {
@@ -60,7 +59,6 @@ final class PesanKeluhanPerjalanan extends PenyusunPesanEvent
     /**
      * Konfirmasi singkat ke PIC: nama titik dan waktu terima saja (tanpa data pribadi). PIC belum terhubung ->
      * Kepala SPPG (status "dialihkan_ke_kepala" sudah dicatat saat event dibuat, jadi tidak dilacak).
-     *
      */
     public function distribusiDiterima(KonteksEvent $konteks): NotificationMessage
     {

@@ -78,7 +78,6 @@ final class AdminWidgets
         ]);
     }
 
-
     /** @return array{0: array<int, int>, 1: array<int, int>} [target per SPPG, realisasi per SPPG] */
     private function produksiHariIni(): array
     {
@@ -100,6 +99,7 @@ final class AdminWidgets
             ->groupBy('log_produksis.sppg_id')->get() as $r) {
             $realisasi[(int) $r->sppg_id] = (int) $r->n;
         }
+
         return [$target, $realisasi];
     }
 
@@ -121,6 +121,7 @@ final class AdminWidgets
             ->groupBy('feedback_keluhans.sppg_id')->get() as $r) {
             $keluhan[(int) $r->sppg_id] = ['terbuka' => (int) $r->terbuka, 'kritis' => (int) $r->kritis];
         }
+
         return [$distribusi, $keluhan];
     }
 

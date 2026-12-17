@@ -72,7 +72,7 @@ class TitikLayananTest extends MasterApiTestCase
     #[DataProvider('perananRead')]
     public function test_peran_read_only_boleh_baca_tidak_boleh_tulis(Role $role): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
         $actor = User::withoutGlobalScopes()->where('role', $role->value)->firstOrFail();
 
         $this->as($actor);
@@ -86,7 +86,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_lintas_sppg_tidak_terlihat_dan_tidak_dapat_diubah(): void
     {
-        $milikB = $this->titik($this->sppgB);
+        $milikB = $this->titikMaster($this->sppgB);
 
         $this->as($this->kepalaA);
         $this->getJson('/api/v1/titik-layanan')->assertOk()->assertJsonPath('meta.total', 0);
@@ -99,8 +99,8 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_admin_lintas_sppg_dan_filter(): void
     {
-        $this->titik($this->sppgA, ['nama' => 'Posyandu Kenanga', 'jenis' => 'posyandu']);
-        $this->titik($this->sppgB, ['nama' => 'SDN Lain', 'jenis' => 'sekolah', 'is_active' => false]);
+        $this->titikMaster($this->sppgA, ['nama' => 'Posyandu Kenanga', 'jenis' => 'posyandu']);
+        $this->titikMaster($this->sppgB, ['nama' => 'SDN Lain', 'jenis' => 'sekolah', 'is_active' => false]);
 
         $this->as($this->admin);
         $this->getJson('/api/v1/titik-layanan')->assertOk()->assertJsonPath('meta.total', 2);
@@ -113,7 +113,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_ubah_dan_hapus_lunak_oleh_kepala(): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
 
         $this->as($this->kepalaA);
         $this->patchJson("/api/v1/titik-layanan/{$titik->id}", ['jumlah_sasaran' => 300, 'sppg_id' => $this->sppgB])
@@ -126,7 +126,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_admin_tidak_memindahkan_sppg_saat_ubah(): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
 
         $this->as($this->admin)->patchJson("/api/v1/titik-layanan/{$titik->id}", ['sppg_id' => $this->sppgB, 'nama' => 'Baru'])->assertOk();
 
@@ -135,7 +135,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_pic_terhubung_tampil_sebagai_boolean_tanpa_chat_id(): void
     {
-        $titik = $this->titik($this->sppgA, ['pic_telegram_chat_id' => 900123456]);
+        $titik = $this->titikMaster($this->sppgA, ['pic_telegram_chat_id' => 900123456]);
 
         $this->as($this->kepalaA)->getJson("/api/v1/titik-layanan/{$titik->id}")
             ->assertOk()->assertJsonPath('data.pic_terhubung', true)->assertJsonMissingPath('data.pic_telegram_chat_id');
@@ -143,7 +143,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_kepala_menerbitkan_undangan_pic(): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
 
         $res = $this->as($this->kepalaA)->postJson("/api/v1/titik-layanan/{$titik->id}/undangan-pic")
             ->assertCreated()
@@ -167,7 +167,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_undangan_pic_baru_mencabut_yang_lama(): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
 
         $this->as($this->kepalaA);
         $a = $this->postJson("/api/v1/titik-layanan/{$titik->id}/undangan-pic")->json('data.id');
@@ -178,7 +178,7 @@ class TitikLayananTest extends MasterApiTestCase
 
     public function test_admin_menerbitkan_undangan_pic_untuk_sppg_mana_pun(): void
     {
-        $titik = $this->titik($this->sppgB);
+        $titik = $this->titikMaster($this->sppgB);
 
         $this->as($this->admin)->postJson("/api/v1/titik-layanan/{$titik->id}/undangan-pic")
             ->assertCreated()->assertJsonPath('data.sppg_id', $this->sppgB);

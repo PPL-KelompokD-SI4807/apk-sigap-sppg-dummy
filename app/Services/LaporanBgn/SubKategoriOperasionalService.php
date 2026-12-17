@@ -100,7 +100,7 @@ class SubKategoriOperasionalService
     /**
      * @param  iterable<Pengeluaran>  $operasional
      * @return array{0: array<string, int>, 1: array<string, int>, 2: int, 3: int, 4: int}
-     *         [transaksi per sub, dari kategori lama per sub, belum diisi, belum diisi masuk lain-lain, nominal belum diisi]
+     *                                                                                     [transaksi per sub, dari kategori lama per sub, belum diisi, belum diisi masuk lain-lain, nominal belum diisi]
      */
     private function hitungKelengkapan(iterable $operasional): array
     {

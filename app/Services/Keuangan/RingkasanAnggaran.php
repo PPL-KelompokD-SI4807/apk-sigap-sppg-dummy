@@ -7,6 +7,7 @@ use App\Enums\StatusPersetujuanPengeluaran;
 use App\Models\PencairanDana;
 use App\Models\Pengeluaran;
 use App\Models\Scopes\SppgScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -80,7 +81,7 @@ final class RingkasanAnggaran
     }
 
     /**
-     * @param  callable(): \Illuminate\Database\Eloquent\Builder  $pengeluaran
+     * @param  callable(): Builder  $pengeluaran
      * @return list<array{kategori: string, label: string, nominal: int, jumlah: int, persen: ?float}>
      */
     private function perKategori(callable $pengeluaran, int $terpakai): array

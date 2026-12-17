@@ -131,5 +131,4 @@ final class PenandatanganLaporanBgn
             ? 'Belum ada '.$peran->label().' aktif untuk blok tanda tangan.'
             : 'Ada lebih dari satu '.$peran->label().' aktif; pilih penandatangan lewat '.$parameter.'.'];
     }
-
 }

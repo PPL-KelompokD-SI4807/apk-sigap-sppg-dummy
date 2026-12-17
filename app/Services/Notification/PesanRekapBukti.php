@@ -2,7 +2,6 @@
 
 namespace App\Services\Notification;
 
-
 /** Pesan event rekap harian dan bukti distribusi. */
 final class PesanRekapBukti extends PenyusunPesanEvent
 {
@@ -75,7 +74,6 @@ final class PesanRekapBukti extends PenyusunPesanEvent
 
     /**
      * Bukti belum masuk N menit setelah jam rencana tiba (event dari agen lain; dibaca defensif).
-     *
      */
     public function buktiBelumMasuk(KonteksEvent $konteks): NotificationMessage
     {

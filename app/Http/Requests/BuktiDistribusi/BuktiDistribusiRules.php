@@ -43,7 +43,7 @@ trait BuktiDistribusiRules
     /**
      * Porsi diterima <= dikirim; selisih wajib dijelaskan (catatan_selisih).
      *
-     * @param  array{porsi_diterima: mixed, catatan_selisih: mixed}  $isian nilai efektif (input atau nilai tersimpan)
+     * @param  array{porsi_diterima: mixed, catatan_selisih: mixed}  $isian  nilai efektif (input atau nilai tersimpan)
      */
     protected function periksaPorsi(Validator $validator, ?int $porsiDikirim, array $isian): void
     {

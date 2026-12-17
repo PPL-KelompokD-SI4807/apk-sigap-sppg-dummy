@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Master;
 
-
 class TitikLayananValidasiTest extends MasterApiTestCase
 {
     /** @return array<string, mixed> */
@@ -39,7 +38,7 @@ class TitikLayananValidasiTest extends MasterApiTestCase
 
     public function test_ubah_dengan_data_tidak_valid_ditolak_dan_data_tetap(): void
     {
-        $titik = $this->titik($this->sppgA, ['nama' => 'Nama Lama']);
+        $titik = $this->titikMaster($this->sppgA, ['nama' => 'Nama Lama']);
 
         $this->as($this->kepalaA)
             ->patchJson("/api/v1/titik-layanan/{$titik->id}", ['nama' => '', 'jarak_km' => -1])
@@ -51,8 +50,8 @@ class TitikLayananValidasiTest extends MasterApiTestCase
 
     public function test_pencarian_menurut_alamat_dan_nama_pic(): void
     {
-        $this->titik($this->sppgA, ['nama' => 'Titik Satu', 'alamat' => 'Jl. Anggrek', 'pic_nama' => 'Pak Budi']);
-        $this->titik($this->sppgA, ['nama' => 'Titik Dua', 'alamat' => 'Jl. Mawar', 'pic_nama' => 'Bu Rina']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Titik Satu', 'alamat' => 'Jl. Anggrek', 'pic_nama' => 'Pak Budi']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Titik Dua', 'alamat' => 'Jl. Mawar', 'pic_nama' => 'Bu Rina']);
 
         $this->as($this->kepalaA);
         $this->getJson('/api/v1/titik-layanan?q=Anggrek')
@@ -63,9 +62,9 @@ class TitikLayananValidasiTest extends MasterApiTestCase
 
     public function test_daftar_diurutkan_menurut_nama(): void
     {
-        $this->titik($this->sppgA, ['nama' => 'Posyandu C']);
-        $this->titik($this->sppgA, ['nama' => 'Posyandu A']);
-        $this->titik($this->sppgA, ['nama' => 'Posyandu B']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Posyandu C']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Posyandu A']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Posyandu B']);
 
         $this->as($this->kepalaA)->getJson('/api/v1/titik-layanan')
             ->assertOk()

@@ -9,7 +9,7 @@ class TitikLayananAksesTest extends MasterApiTestCase
 {
     public function test_investor_tidak_punya_akses_sama_sekali(): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
         $investor = $this->userOf(Role::Investor, $this->sppgA);
 
         $this->as($investor);
@@ -22,7 +22,7 @@ class TitikLayananAksesTest extends MasterApiTestCase
 
     public function test_relawan_distribusi_boleh_baca_tetapi_tidak_boleh_hapus(): void
     {
-        $titik = $this->titik($this->sppgA);
+        $titik = $this->titikMaster($this->sppgA);
         $relawan = $this->userOf(Role::Relawan, $this->sppgA, RelawanUnit::Distribusi);
 
         $this->as($relawan);
@@ -32,8 +32,8 @@ class TitikLayananAksesTest extends MasterApiTestCase
 
     public function test_filter_sppg_tidak_membuka_data_sppg_lain_bagi_kepala(): void
     {
-        $this->titik($this->sppgA, ['nama' => 'Milik A']);
-        $this->titik($this->sppgB, ['nama' => 'Milik B']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Milik A']);
+        $this->titikMaster($this->sppgB, ['nama' => 'Milik B']);
 
         $respons = $this->as($this->kepalaA)
             ->getJson('/api/v1/titik-layanan?sppg_id='.$this->sppgB)
@@ -44,8 +44,8 @@ class TitikLayananAksesTest extends MasterApiTestCase
 
     public function test_titik_yang_dihapus_hilang_dari_daftar(): void
     {
-        $hapus = $this->titik($this->sppgA, ['nama' => 'Akan Dihapus']);
-        $this->titik($this->sppgA, ['nama' => 'Tetap Ada']);
+        $hapus = $this->titikMaster($this->sppgA, ['nama' => 'Akan Dihapus']);
+        $this->titikMaster($this->sppgA, ['nama' => 'Tetap Ada']);
 
         $this->as($this->kepalaA);
         $this->deleteJson("/api/v1/titik-layanan/{$hapus->id}")->assertNoContent();
@@ -57,7 +57,7 @@ class TitikLayananAksesTest extends MasterApiTestCase
 
     public function test_admin_dapat_menghapus_titik_sppg_mana_pun(): void
     {
-        $titik = $this->titik($this->sppgB);
+        $titik = $this->titikMaster($this->sppgB);
 
         $this->as($this->admin)
             ->deleteJson("/api/v1/titik-layanan/{$titik->id}")

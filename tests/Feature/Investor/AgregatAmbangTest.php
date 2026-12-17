@@ -21,7 +21,7 @@ class AgregatAmbangTest extends InvestorTestCase
         ]);
     }
 
-    private function titik(string $nama, ?int $sppgId = null): TitikLayanan
+    private function titikFixture(string $nama, ?int $sppgId = null): TitikLayanan
     {
         return TitikLayanan::factory()->create(['sppg_id' => $sppgId ?? $this->sppgA, 'nama' => $nama]);
     }
@@ -36,9 +36,9 @@ class AgregatAmbangTest extends InvestorTestCase
 
     public function test_investor_sel_kecil_dan_pelengkap_disamarkan_kepala_melihat_angka_asli(): void
     {
-        $sd = $this->titik('SDN Fiktif Satu');
-        $posyandu = $this->titik('Posyandu Fiktif Mawar');
-        $pos2 = $this->titik('Posyandu Fiktif Kecil');
+        $sd = $this->titikFixture('SDN Fiktif Satu');
+        $posyandu = $this->titikFixture('Posyandu Fiktif Mawar');
+        $pos2 = $this->titikFixture('Posyandu Fiktif Kecil');
         $this->penerima($sd, 'siswa', 20);
         $this->penerima($posyandu, 'balita', 6);
         $this->penerima($pos2, 'ibu_hamil', 2);
@@ -94,7 +94,7 @@ class AgregatAmbangTest extends InvestorTestCase
 
     public function test_sppg_sangat_kecil_seluruh_rincian_disamarkan_termasuk_nol(): void
     {
-        $this->penerima($this->titik('Posyandu Fiktif Tunggal'), 'ibu_hamil', 3);
+        $this->penerima($this->titikFixture('Posyandu Fiktif Tunggal'), 'ibu_hamil', 3);
 
         $res = $this->sebagai($this->investorAB, $this->sppgA)->getJson(self::URL)->assertOk()
             ->assertJsonPath('data.total', null)
@@ -119,7 +119,7 @@ class AgregatAmbangTest extends InvestorTestCase
     public function test_ambang_dapat_diatur_di_config(): void
     {
         config(['rbac.agregat_ambang.k' => 3]);
-        $titik = $this->titik('SDN Fiktif Dua');
+        $titik = $this->titikFixture('SDN Fiktif Dua');
         $this->penerima($titik, 'siswa', 10);
         $this->penerima($titik, 'balita', 3);
         $this->penerima($titik, 'ibu_hamil', 2);
@@ -171,8 +171,8 @@ class AgregatAmbangTest extends InvestorTestCase
 
     public function test_titik_layanan_terhapus_tidak_tampil_di_agregat(): void
     {
-        $hidup = $this->titik('SDN Fiktif Hidup');
-        $mati = $this->titik('SDN Fiktif Sudah Dihapus');
+        $hidup = $this->titikFixture('SDN Fiktif Hidup');
+        $mati = $this->titikFixture('SDN Fiktif Sudah Dihapus');
         $this->penerima($hidup, 'siswa', 6);
         $this->penerima($mati, 'siswa', 7);
         $mati->delete();

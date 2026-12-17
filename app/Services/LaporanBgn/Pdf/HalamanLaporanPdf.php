@@ -87,5 +87,4 @@ abstract class HalamanLaporanPdf
         $this->pdf->SetTextColor(0, 0, 0);
         $this->pdf->Ln(2);
     }
-
 }

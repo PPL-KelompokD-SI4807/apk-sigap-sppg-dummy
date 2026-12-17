@@ -73,5 +73,4 @@ abstract class PenyusunLaporanBgn
             default => 'Periode dimulai sebelum tanggal saldo awal; saldo awal tidak dipakai (0).',
         }];
     }
-
 }

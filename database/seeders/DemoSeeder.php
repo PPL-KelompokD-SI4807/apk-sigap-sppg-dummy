@@ -316,7 +316,7 @@ class DemoSeeder extends Seeder
      *
      * @param  list<Pemasok>  $pemasoks
      * @param  array{0: KategoriBahan, 1: string, 2: int, 3: int, 4: int, 5: int, 6: int}  $rincian
-     *         [kategori, satuan, masuk, keluar, minimum, indeks pemasok, hari kedaluwarsa]
+     *                                                                                               [kategori, satuan, masuk, keluar, minimum, indeks pemasok, hari kedaluwarsa]
      */
     private function buatSatuBahan(Sppg $sppg, array $pemasoks, User $stafGudang, string $nama, array $rincian): BahanBaku
     {
