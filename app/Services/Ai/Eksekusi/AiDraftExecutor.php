@@ -12,7 +12,6 @@ use App\Services\Ai\Drafts\GalatDraf;
 use App\Services\Ai\Referensi\PilihanReferensiDraf;
 use App\Services\Ai\Tools\WriteDraftTool;
 use App\Services\Auth\SesiService;
-use App\Support\SppgAktif;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -123,7 +122,7 @@ class AiDraftExecutor
         $hambatan = $this->hambatan($user, $draft, $tool);
 
         if ($hambatan !== null) {
-            return $this->tolakSebelumJalan($user, $draft, $tool, $hambatan);
+            return $this->tolakSebelumJalan($user, $draft, $hambatan);
         }
 
         /** @var WriteDraftTool $tool */
@@ -173,7 +172,7 @@ class AiDraftExecutor
 
         if ($dicabut) {
             $draft->forceFill(['hasil' => (array) $draft->hasil + ['dicabut_otomatis' => true]])->save();
-            $this->audit($user, $draft, 'rahasia_gagal_dikirim_dicabut', null, (array) $draft->hasil);
+            $this->audit($user, $draft, ['kode' => 'rahasia_gagal_dikirim_dicabut', 'hasil' => (array) $draft->hasil]);
         }
 
         return $dicabut;
@@ -188,7 +187,7 @@ class AiDraftExecutor
             ->update(['status' => StatusAiDraft::Cancelled->value, 'hasil' => json_encode(['kode' => HasilEksekusi::DIBATALKAN]), 'updated_at' => now()]) === 1;
 
         if ($berhasil && ($draft = AiDraft::query()->withoutGlobalScopes()->find($draftId)) !== null) {
-            $this->audit($user, $draft, HasilEksekusi::DIBATALKAN, null);
+            $this->audit($user, $draft, ['kode' => HasilEksekusi::DIBATALKAN]);
         }
 
         return $berhasil;
@@ -202,57 +201,10 @@ class AiDraftExecutor
             return new HasilEksekusi(HasilEksekusi::TANPA_SESI);
         }
 
-        $draft = null;
-
         try {
-            [$draft, $rahasia, $http] = DB::transaction(function () use ($user, $draftId, $statusDiharapkan, $sesi): array {
-                $draft = AiDraft::query()->withoutGlobalScopes()->whereKey($draftId)->lockForUpdate()->first();
-
-                if ($draft === null || (int) $draft->user_id !== (int) $user->getKey() || $draft->status !== $statusDiharapkan || $draft->isKedaluwarsa()) {
-                    throw new EksekusiDitolak(HasilEksekusi::TIDAK_BERLAKU);
-                }
-
-                $tool = $this->toolUntuk($draft);
-                $hambatan = $this->hambatan($user, $draft, $tool);
-
-                if ($hambatan !== null || $tool === null) {
-                    throw new EksekusiDitolak($hambatan ?? HasilEksekusi::TIDAK_BERLAKU);
-                }
-
-                $spec = $tool->eksekusi();
-
-                // Keadaan target + Form Request dihitung ulang atas nama pengguna penekan (SppgScope + Policy).
-                [$sidik, $cek] = ActingUser::run($user, fn () => [$tool->sidikTargetSaatIni($user, $draft), $tool->revalidate($user, $draft)]);
-
-                if ($sidik === false) {
-                    throw new EksekusiDitolak(HasilEksekusi::TIDAK_ADA);
-                }
-
-                if ($draft->sidik_target !== null && $sidik !== $draft->sidik_target) {
-                    throw new EksekusiDitolak(HasilEksekusi::BERUBAH);
-                }
-
-                if ($cek !== null && ! $cek->authorized) {
-                    throw new EksekusiDitolak(HasilEksekusi::DITOLAK);
-                }
-
-                $body = $tool->bodyEksekusi($draft, $cek);
-                $header = [];
-
-                if ($spec->kirimAiDraftId) {
-                    $body['ai_draft_id'] = $draft->uuid;
-
-                    if ($spec->metode === 'POST') {
-                        $header['Idempotency-Key'] = $draft->uuid;
-                    }
-                }
-
-                $uri = route((string) $spec->rute, $spec->parameterRute === null ? [] : [$spec->parameterRute => (int) $draft->target_id], false);
-                $respons = AuditLog::withSource('ai', fn () => $this->permintaan->kirim($user, $sesi, $spec->metode, $uri, $body, $header));
-
-                if (! $respons->sukses()) {
-                    throw $this->petakanGalat($respons);
-                }
+            [$draft, $rahasia] = DB::transaction(function () use ($user, $draftId, $statusDiharapkan, $sesi): array {
+                [$draft, $tool, $cek] = $this->siapkanEksekusi($user, $draftId, $statusDiharapkan);
+                $respons = $this->kirimSubRequest($user, $draft, ['tool' => $tool, 'cek' => $cek, 'sesi' => $sesi]);
 
                 [$simpan, $rahasia] = $tool->olahHasil($respons->json ?? [], $draft);
                 $draft->refresh();
@@ -262,9 +214,9 @@ class AiDraftExecutor
                     // Hanya kode + id/status: TIDAK PERNAH token/tautan/rahasia.
                     'hasil' => ['kode' => HasilEksekusi::SUKSES, 'http' => $respons->status, 'lewat' => 'bot'] + $simpan,
                 ])->save();
-                $this->audit($user, $draft, HasilEksekusi::SUKSES, $respons->status, $simpan);
+                $this->audit($user, $draft, ['kode' => HasilEksekusi::SUKSES, 'http' => $respons->status, 'hasil' => $simpan]);
 
-                return [$draft, $rahasia, $respons->status];
+                return [$draft, $rahasia];
             });
         } catch (EksekusiDitolak $e) {
             return $this->tutupGagal($user, $draftId, $e);
@@ -277,24 +229,68 @@ class AiDraftExecutor
         return new HasilEksekusi(HasilEksekusi::SUKSES, null, $draft, $rahasia);
     }
 
-    private function petakanGalat(ResponsInternal $r): EksekusiDitolak
+    /** @return array{0: AiDraft, 1: WriteDraftTool, 2: mixed} */
+    private function siapkanEksekusi(User $user, int $draftId, StatusAiDraft $statusDiharapkan): array
     {
-        // 409 SPPG aktif belum dipilih (ResolveSppgAktif) = penolakan konteks, bukan "data berubah" (versi_tidak_cocok).
-        $sppgBelumDipilih = ($r->json['alasan'] ?? null) === SppgAktif::BELUM_DIPILIH;
+        $draft = AiDraft::query()->withoutGlobalScopes()->whereKey($draftId)->lockForUpdate()->first();
 
-        return match (true) {
-            in_array($r->status, [401, 403], true) || $sppgBelumDipilih => new EksekusiDitolak(HasilEksekusi::DITOLAK, null, $r->status),
-            $r->status === 404 => new EksekusiDitolak(HasilEksekusi::TIDAK_ADA, null, $r->status),
-            $r->status === 409 => new EksekusiDitolak(HasilEksekusi::BERUBAH, null, $r->status),
-            $r->status === 422 && in_array('ai_draft_id', $r->kunciGalat(), true) => new EksekusiDitolak(HasilEksekusi::TIDAK_BERLAKU, null, $r->status),
-            $r->status === 422 => new EksekusiDitolak(HasilEksekusi::VALIDASI, $r->pesanGalat(), $r->status),
-            $r->status === 429 => new EksekusiDitolak(HasilEksekusi::TERLALU_CEPAT, null, $r->status),
-            default => new EksekusiDitolak(HasilEksekusi::GAGAL, null, $r->status),
-        };
+        if ($draft === null || (int) $draft->user_id !== (int) $user->getKey() || $draft->status !== $statusDiharapkan || $draft->isKedaluwarsa()) {
+            throw new EksekusiDitolak(HasilEksekusi::TIDAK_BERLAKU);
+        }
+
+        $tool = $this->toolUntuk($draft);
+        $hambatan = $this->hambatan($user, $draft, $tool);
+
+        if ($hambatan !== null || $tool === null) {
+            throw new EksekusiDitolak($hambatan ?? HasilEksekusi::TIDAK_BERLAKU);
+        }
+
+        // Keadaan target + Form Request dihitung ulang atas nama pengguna penekan (SppgScope + Policy).
+        [$sidik, $cek] = ActingUser::run($user, fn () => [$tool->sidikTargetSaatIni($user, $draft), $tool->revalidate($user, $draft)]);
+
+        if ($sidik === false) {
+            throw new EksekusiDitolak(HasilEksekusi::TIDAK_ADA);
+        }
+
+        if ($draft->sidik_target !== null && $sidik !== $draft->sidik_target) {
+            throw new EksekusiDitolak(HasilEksekusi::BERUBAH);
+        }
+
+        if ($cek !== null && ! $cek->authorized) {
+            throw new EksekusiDitolak(HasilEksekusi::DITOLAK);
+        }
+
+        return [$draft, $tool, $cek];
+    }
+
+    /** @param array{tool: WriteDraftTool, cek: mixed, sesi: mixed} $konteks */
+    private function kirimSubRequest(User $user, AiDraft $draft, array $konteks): ResponsInternal
+    {
+        $tool = $konteks['tool'];
+        $spec = $tool->eksekusi();
+        $body = $tool->bodyEksekusi($draft, $konteks['cek']);
+        $header = [];
+
+        if ($spec->kirimAiDraftId) {
+            $body['ai_draft_id'] = $draft->uuid;
+
+            if ($spec->metode === 'POST') {
+                $header['Idempotency-Key'] = $draft->uuid;
+            }
+        }
+
+        $uri = route((string) $spec->rute, $spec->parameterRute === null ? [] : [$spec->parameterRute => (int) $draft->target_id], false);
+        $respons = AuditLog::withSource('ai', fn () => $this->permintaan->kirim($user, $konteks['sesi'], $spec->metode, $uri, $body, $header));
+
+        if (! $respons->sukses()) {
+            throw $respons->sebagaiPenolakan();
+        }
+
+        return $respons;
     }
 
     /** Penolakan sebelum langkah apa pun dijalankan (hak dicabut, draf tidak berlaku, hanya Mini App). */
-    private function tolakSebelumJalan(User $user, AiDraft $draft, ?WriteDraftTool $tool, string $kode): HasilEksekusi
+    private function tolakSebelumJalan(User $user, AiDraft $draft, string $kode): HasilEksekusi
     {
         if ($kode === HasilEksekusi::DITOLAK) {
             return $this->tutupGagal($user, (int) $draft->getKey(), new EksekusiDitolak($kode));
@@ -324,7 +320,7 @@ class AiDraftExecutor
                 'updated_at' => now(),
             ]);
             $draft->refresh();
-            $this->audit($user, $draft, $e->kode, $e->http);
+            $this->audit($user, $draft, ['kode' => $e->kode, 'http' => $e->http]);
         }
 
         return new HasilEksekusi($e->kode, $e->pesan, $draft);
@@ -334,9 +330,9 @@ class AiDraftExecutor
      * Jejak audit eksekusi (sumber `ai`): pengguna, tool, aksi, kode hasil, status HTTP, id hasil. Tanpa payload,
      * token, tautan, atau teks pengguna.
      *
-     * @param  array<string, int|string|bool|null>  $hasil
+     * @param  array{kode: string, http?: ?int, hasil?: array<string, int|string|bool|null>}  $detail
      */
-    private function audit(User $user, AiDraft $draft, string $kode, ?int $http, array $hasil = []): void
+    private function audit(User $user, AiDraft $draft, array $detail): void
     {
         $log = new AuditLog;
         $log->forceFill([
@@ -351,10 +347,10 @@ class AiDraftExecutor
                 'modul' => $draft->module,
                 'aksi' => $draft->action->value,
                 'target_id' => $draft->target_id === null ? null : (int) $draft->target_id,
-                'hasil' => $kode,
-                'http' => $http,
+                'hasil' => $detail['kode'],
+                'http' => $detail['http'] ?? null,
                 'lewat' => 'bot',
-            ] + array_intersect_key($hasil, array_flip(['id', 'undangan_id', 'status'])), fn ($v) => $v !== null),
+            ] + array_intersect_key($detail['hasil'] ?? [], array_flip(['id', 'undangan_id', 'status'])), fn ($v) => $v !== null),
             'ip' => null,
             'user_agent' => null,
             'sumber' => 'ai',
