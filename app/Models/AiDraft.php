@@ -91,4 +91,19 @@ class AiDraft extends Model
     {
         return $this->status->terbuka() && ! $this->isKedaluwarsa();
     }
+
+    /**
+     * Apakah draf sah dikonfirmasi oleh pengguna untuk modul, aksi, target, dan resource ini.
+     *
+     * @param  array{action: AksiAiDraft, target_id?: ?int, resource?: ?string}  $konteks
+     */
+    public function cocokUntukKonfirmasi(User $user, string $module, array $konteks): bool
+    {
+        return (int) $this->user_id === (int) $user->getKey()
+            && $this->module === $module
+            && $this->bisaDikonfirmasi()
+            && $this->action === $konteks['action']
+            && (((array) $this->payload)['_resource'] ?? null) === ($konteks['resource'] ?? null)
+            && ($this->target_id === null ? null : (int) $this->target_id) === ($konteks['target_id'] ?? null);
+    }
 }

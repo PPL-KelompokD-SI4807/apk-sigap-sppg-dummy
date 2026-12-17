@@ -41,13 +41,7 @@ class AiDraftConfirmer
         $action ??= $targetId === null ? AksiAiDraft::Create : AksiAiDraft::Update;
         $draft = AiDraft::query()->where('uuid', $uuid)->lockForUpdate()->first();
 
-        if ($draft === null
-            || (int) $draft->user_id !== (int) $user->getKey()
-            || $draft->module !== $module
-            || ! $draft->bisaDikonfirmasi()
-            || $draft->action !== $action
-            || (((array) $draft->payload)['_resource'] ?? null) !== $resource
-            || ($draft->target_id === null ? null : (int) $draft->target_id) !== $targetId) {
+        if (! $draft?->cocokUntukKonfirmasi($user, $module, ['action' => $action, 'target_id' => $targetId, 'resource' => $resource])) {
             throw ValidationException::withMessages([
                 'ai_draft_id' => ['Draf AI tidak ditemukan, sudah dipakai, atau kedaluwarsa.'],
             ]);
