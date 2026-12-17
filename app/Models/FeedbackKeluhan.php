@@ -8,6 +8,7 @@ use App\Enums\StatusKeluhan;
 use App\Enums\SumberKeluhan;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class FeedbackKeluhan extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory, HasLampiran, Searchable, SoftDeletes;
+    use Auditable, BelongsToSppg, HasFactory, HasLampiran, MemilikiPencatat, Searchable, SoftDeletes;
 
     protected $table = 'feedback_keluhans';
 
@@ -68,11 +69,6 @@ class FeedbackKeluhan extends Model
     public function jadwalProduksi(): BelongsTo
     {
         return $this->belongsTo(JadwalProduksi::class);
-    }
-
-    public function pencatat(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'dicatat_oleh');
     }
 
     public function penangan(): BelongsTo

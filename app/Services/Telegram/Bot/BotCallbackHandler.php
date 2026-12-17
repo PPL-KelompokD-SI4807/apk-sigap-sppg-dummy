@@ -72,6 +72,23 @@ class BotCallbackHandler
         private readonly MasukWebService $masukWeb,
     ) {}
 
+    private function izinkanFrekuensi(int $fromId, ?string $id): bool
+    {
+        if (RateLimiter::tooManyAttempts('tg:cbgagal:'.$fromId, (int) config('telegram.callback_gagal_rate', 10))) {
+            $this->jawab($id);
+
+            return false;
+        }
+
+        if (! RateLimiter::attempt('tg:cb:'.$fromId, (int) config('telegram.callback_rate', 30), fn () => true, 60)) {
+            $this->jawab($id, 'Terlalu cepat. Coba lagi sebentar.');
+
+            return false;
+        }
+
+        return true;
+    }
+
     /** @param array<string, mixed> $query objek CallbackQuery Telegram */
     public function handle(array $query): void
     {
@@ -89,43 +106,39 @@ class BotCallbackHandler
             return;
         }
 
-        // 1. Rate limit.
-        if (RateLimiter::tooManyAttempts('tg:cbgagal:'.$fromId, (int) config('telegram.callback_gagal_rate', 10))) {
-            $this->jawab($id);
-
+        if (! $this->izinkanFrekuensi($fromId, $id)) {
             return;
         }
 
-        if (! RateLimiter::attempt('tg:cb:'.$fromId, (int) config('telegram.callback_rate', 30), fn () => true, 60)) {
-            $this->jawab($id, 'Terlalu cepat. Coba lagi sebentar.');
+        $this->arahkanCallback($id, $query['data'] ?? null, $fromId, $chatId, $messageId);
+    }
 
-            return;
-        }
-
+    private function arahkanCallback(?string $id, mixed $data, int $fromId, int $chatId, ?int $messageId): void
+    {
         // Tombol "Bukan saya" pada pesan kode MASUK WEB (R04-2, `w1`): tidak memerlukan sesi penuh (hanya membatalkan
         // tantangan login web milik akun Telegram pengirim; MAC mengikat ke from.id). Tidak mengunci akun.
-        if (MasukWebService::cocokPrefiksBukanSaya($query['data'] ?? null)) {
-            $this->bukanSayaWeb($id, $query['data'], $fromId, $chatId, $messageId);
+        if (MasukWebService::cocokPrefiksBukanSaya($data)) {
+            $this->bukanSayaWeb($id, $data, $fromId, $chatId, $messageId);
 
             return;
         }
 
         // Tombol "Bukan saya" pada notifikasi login web sukses (R04-4, `w2`): token sekali pakai milik akun Telegram
         // pengirim (MAC ke from.id); mencabut semua sesi web + browser tepercaya. Tidak memerlukan sesi penuh.
-        if (MasukWebService::cocokPrefiksBukanSayaLogin($query['data'] ?? null)) {
-            $this->bukanSayaLogin($id, $query['data'], $fromId, $chatId, $messageId);
+        if (MasukWebService::cocokPrefiksBukanSayaLogin($data)) {
+            $this->bukanSayaLogin($id, $data, $fromId, $chatId, $messageId);
 
             return;
         }
 
         // Percabangan token: n1 = navigasi baca (dapat dipakai ulang, tanpa baris DB); selain itu b1.
-        if (BotNavCodec::cocokPrefiks($query['data'] ?? null)) {
-            $this->navigasiBaca($id, $query['data'], $fromId, $chatId, $messageId);
+        if (BotNavCodec::cocokPrefiks($data)) {
+            $this->navigasiBaca($id, $data, $fromId, $chatId, $messageId);
 
             return;
         }
 
-        $this->prosesAksi($id, $query['data'] ?? null, $fromId, $chatId, $messageId);
+        $this->prosesAksi($id, $data, $fromId, $chatId, $messageId);
     }
 
     private function prosesAksi(?string $id, mixed $data, int $fromId, int $chatId, ?int $messageId): void

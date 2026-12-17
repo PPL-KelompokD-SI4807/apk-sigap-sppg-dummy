@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\StatusPembelianBahan;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToSppg;
+use App\Models\Concerns\MemilikiPencatat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class PembelianBahan extends Model
 {
-    use Auditable, BelongsToSppg, HasFactory, HasLampiran, SoftDeletes;
+    use Auditable, BelongsToSppg, HasFactory, HasLampiran, MemilikiPencatat, SoftDeletes;
 
     protected $table = 'pembelian_bahans';
 
@@ -57,11 +58,6 @@ class PembelianBahan extends Model
     public function pemasok(): BelongsTo
     {
         return $this->belongsTo(Pemasok::class)->withTrashed();
-    }
-
-    public function pencatat(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'dicatat_oleh');
     }
 
     public function pemverifikasi(): BelongsTo

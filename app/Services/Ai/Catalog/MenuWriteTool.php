@@ -89,32 +89,7 @@ class MenuWriteTool extends CatalogWriteTool implements MemakaiPilihanReferensi
             return ToolResult::denied('Pengguna tidak berhak membaca data bahan baku, jadi komposisi tidak dapat diisi lewat chat. Sarankan mengisi komposisi di Mini App.');
         }
 
-        $daftar = [];
-        $galat = [];
-
-        // Lintasan 1: resolusi semua baris lebih dulu, agar kandidat ambigu yang sudah dipakai baris TEPAT (di mana pun
-        // posisinya) dapat disaring sebelum slot pilihan dibuat.
-        foreach (array_values($arguments[self::KOLOM]) as $n => $item) {
-            if (! is_array($item)) {
-                $galat[self::KOLOM][] = 'Bahan ke-'.($n + 1).' tidak valid.';
-
-                continue;
-            }
-
-            $daftar[] = [
-                KonversiSatuan::angka($item['jumlah'] ?? null),
-                ResolverReferensi::normalisasi((string) ($item['satuan'] ?? '')),
-                $resolver->resolusi($user, $jenis, $item['nama'] ?? null, $item['bahan_baku_id'] ?? null, $context->teksPengguna),
-            ];
-        }
-
-        $idTepat = [];
-
-        foreach ($daftar as [, , $hasil]) {
-            if ($hasil->tepat()) {
-                $idTepat[$hasil->item->id] = true;
-            }
-        }
+        [$daftar, $idTepat, $galat] = $this->resolusiBahan($user, $arguments[self::KOLOM], $context, $resolver, $jenis);
 
         // Lintasan 2: setiap baris tetap menjadi satu baris draf (urutan dipertahankan). Bagian yang valid diisi; bagian
         // yang salah dikosongkan dan dicatat sebagai galat per kolom (`bahan.<i>.bahan_baku_id` / `.gram_per_porsi`),
@@ -172,23 +147,9 @@ class MenuWriteTool extends CatalogWriteTool implements MemakaiPilihanReferensi
                 continue;
             }
 
-            // Ambigu: kandidat yang sudah dipakai baris lain yang tepat disaring (duplikat ditolak Form Request); bila
-            // takaran valid, kandidat bersatuan tak kompatibel juga disaring.
-            $layak = [];
-            $pesanSatuan = null;
-            $duplikat = [];
-
-            foreach ($hasil->kandidat as $c) {
-                $pesan = $angka === null || $pesanTakaran !== null ? null : TakaranPerPorsi::hitung($angka, $satuan, $c)[1];
-
-                if (isset($idTepat[$c->id])) {
-                    $duplikat[] = $c->label();
-                } elseif ($pesan !== null) {
-                    $pesanSatuan ??= $pesan;
-                } else {
-                    $layak[] = $c;
-                }
-            }
+            [$layak, $pesanSatuan, $duplikat] = self::saringKandidat(
+                $hasil, $idTepat, $pesanTakaran === null ? $angka : null, $satuan,
+            );
 
             if ($layak === []) {
                 if ($pesanSatuan !== null) {
@@ -228,6 +189,66 @@ class MenuWriteTool extends CatalogWriteTool implements MemakaiPilihanReferensi
         $arguments[self::KOLOM] = $bahan;
 
         return [$arguments, $slot, $info, $galat];
+    }
+
+    /** @return array{list<array{?string, string, HasilResolusi}>, array<int, true>, array<string, list<string>>} */
+    private function resolusiBahan(User $user, array $bahan, ToolContext $context, ResolverReferensi $resolver, JenisReferensi $jenis): array
+    {
+        $daftar = [];
+        $galat = [];
+
+        // Lintasan 1: resolusi semua baris lebih dulu, agar kandidat ambigu yang sudah dipakai baris TEPAT (di mana pun
+        // posisinya) dapat disaring sebelum slot pilihan dibuat.
+        foreach (array_values($bahan) as $n => $item) {
+            if (! is_array($item)) {
+                $galat[self::KOLOM][] = 'Bahan ke-'.($n + 1).' tidak valid.';
+
+                continue;
+            }
+
+            $daftar[] = [
+                KonversiSatuan::angka($item['jumlah'] ?? null),
+                ResolverReferensi::normalisasi((string) ($item['satuan'] ?? '')),
+                $resolver->resolusi($user, $jenis, $item['nama'] ?? null, $item['bahan_baku_id'] ?? null, $context->teksPengguna),
+            ];
+        }
+
+        $idTepat = [];
+
+        foreach ($daftar as [, , $hasil]) {
+            if ($hasil->tepat()) {
+                $idTepat[$hasil->item->id] = true;
+            }
+        }
+
+        return [$daftar, $idTepat, $galat];
+    }
+
+    /**
+     * @param  array<int, true>  $idTepat
+     * @return array{list<KandidatReferensi>, ?string, list<string>}
+     */
+    private static function saringKandidat(HasilResolusi $hasil, array $idTepat, ?string $angka, string $satuan): array
+    {
+        // Ambigu: kandidat yang sudah dipakai baris lain yang tepat disaring (duplikat ditolak Form Request); bila
+        // takaran valid, kandidat bersatuan tak kompatibel juga disaring.
+        $layak = [];
+        $pesanSatuan = null;
+        $duplikat = [];
+
+        foreach ($hasil->kandidat as $c) {
+            $pesan = $angka === null ? null : TakaranPerPorsi::hitung($angka, $satuan, $c)[1];
+
+            if (isset($idTepat[$c->id])) {
+                $duplikat[] = $c->label();
+            } elseif ($pesan !== null) {
+                $pesanSatuan ??= $pesan;
+            } else {
+                $layak[] = $c;
+            }
+        }
+
+        return [$layak, $pesanSatuan, $duplikat];
     }
 
     /**

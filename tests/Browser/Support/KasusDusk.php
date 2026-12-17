@@ -164,4 +164,15 @@ abstract class KasusDusk extends TestCase
     {
         return $browser->visit('/#'.$rute);
     }
+
+    protected function bukaDetailKartu(Browser $browser, string $rute, int $id, string $teks): Browser
+    {
+        $tautan = '.cards a[href="#'.$rute.'/'.$id.'"]';
+
+        return $this->buka($browser, $rute)
+            ->waitFor($tautan)
+            ->assertSeeIn($tautan, $teks)
+            ->click($tautan)
+            ->waitFor('.detail');
+    }
 }

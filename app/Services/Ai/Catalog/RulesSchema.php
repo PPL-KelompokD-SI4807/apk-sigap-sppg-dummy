@@ -170,16 +170,11 @@ final class RulesSchema
         $tokens = is_string($ruleSet) ? explode('|', $ruleSet) : (array) $ruleSet;
         $flags = [];
         $out = ['type' => 'string', 'nullable' => false, 'required' => false, 'skip' => false, 'enum' => null, 'min' => null, 'max' => null, 'format' => null, 'date' => false];
-        $sometimes = false;
         $between = null;
 
         foreach ($tokens as $token) {
             if (is_object($token)) {
-                $values = self::enumValues($token);
-
-                if ($values !== null) {
-                    $out['enum'] = $values;
-                }
+                $out['enum'] = self::enumValues($token) ?? $out['enum'];
 
                 continue;
             }
@@ -189,48 +184,15 @@ final class RulesSchema
             }
 
             [$name, $param] = array_pad(explode(':', $token, 2), 2, null);
+            $flags[$name] = true;
 
             switch ($name) {
-                case 'required':
-                case 'present':
-                    $out['required'] = true;
-                    break;
-                case 'sometimes':
-                    $sometimes = true;
-                    break;
-                case 'nullable':
-                    $out['nullable'] = true;
-                    break;
-                case 'exclude':
-                case 'prohibited':
-                case 'file':
-                case 'image':
-                case 'mimes':
-                case 'mimetypes':
-                    $out['skip'] = true;
-                    break;
-                case 'boolean':
-                case 'accepted':
-                    $flags['boolean'] = true;
-                    break;
-                case 'integer':
-                    $flags['integer'] = true;
-                    break;
-                case 'numeric':
-                case 'decimal':
-                    $flags['number'] = true;
-                    break;
-                case 'array':
-                    $flags['array'] = true;
-                    break;
                 case 'in':
                     $out['enum'] = array_map(fn (string $v) => trim($v, " \t\"'"), explode(',', (string) $param));
                     break;
                 case 'max':
-                    $out['max'] = is_numeric($param) ? $param + 0 : null;
-                    break;
                 case 'min':
-                    $out['min'] = is_numeric($param) ? $param + 0 : null;
+                    $out[$name] = is_numeric($param) ? $param + 0 : null;
                     break;
                 case 'between':
                     $between = array_map(fn (string $v) => is_numeric($v) ? $v + 0 : null, explode(',', (string) $param));
@@ -253,17 +215,10 @@ final class RulesSchema
             [$out['min'], $out['max']] = $between;
         }
 
-        if ($sometimes) {
-            $out['required'] = false;
-        }
-
-        $out['type'] = match (true) {
-            isset($flags['boolean']) => 'boolean',
-            isset($flags['integer']) => 'integer',
-            isset($flags['number']) => 'number',
-            isset($flags['array']) => 'array',
-            default => 'string',
-        };
+        $out['required'] = ! isset($flags['sometimes']) && (isset($flags['required']) || isset($flags['present']));
+        $out['nullable'] = isset($flags['nullable']);
+        $out['skip'] = array_intersect(array_keys($flags), ['exclude', 'prohibited', 'file', 'image', 'mimes', 'mimetypes']) !== [];
+        $out['type'] = self::ruleType($flags);
 
         // Enum bilangan bulat (backed enum int): tipe mengikuti nilai.
         if ($out['enum'] !== null && $out['type'] === 'string' && $out['enum'] !== [] && is_int($out['enum'][0])) {
@@ -271,6 +226,18 @@ final class RulesSchema
         }
 
         return $out;
+    }
+
+    /** @param array<string, true> $flags */
+    private static function ruleType(array $flags): string
+    {
+        return match (true) {
+            isset($flags['boolean']), isset($flags['accepted']) => 'boolean',
+            isset($flags['integer']) => 'integer',
+            isset($flags['numeric']), isset($flags['decimal']) => 'number',
+            isset($flags['array']) => 'array',
+            default => 'string',
+        };
     }
 
     /**

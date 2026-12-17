@@ -431,93 +431,7 @@ class OpenAiCompatibleLlmClient implements LlmClient, SupportsVision
             return $info;
         }
 
-        $pesan = substr($error['message'], 0, 4000);
-        $skema = [];
-
-        foreach ($tools as $t) {
-            $fn = is_array($t['function'] ?? null) ? $t['function'] : [];
-
-            if (is_string($fn['name'] ?? null)) {
-                $skema[$fn['name']] = is_array($fn['parameters'] ?? null) ? $fn['parameters'] : [];
-            }
-        }
-
-        $tool = preg_match('/\bfor tool [`\'"]?([A-Za-z0-9_.-]{1,64})/', $pesan, $m) === 1 && isset($skema[$m[1]]) ? $m[1] : null;
-
-        $masalah = [];
-
-        foreach ([
-            'tool_tak_ditawarkan' => '/not in request\.tools|unknown tool|tool .* does not exist/i',
-            'tipe' => '/expected [a-z]+.{0,20}but got|invalid type/i',
-            'wajib' => '/missing propert|is required/i',
-            'tak_dikenal' => '/additional ?propert|not allowed/i',
-            'enum' => '/must be one of|\benum\b/i',
-            'batas' => '/minimum|maximum|min(?:Length|Items)|max(?:Length|Items)|less than|greater than|too (?:long|short|many|few)/i',
-            'format' => '/failed to (?:call|parse)|invalid json|malformed/i',
-        ] as $kode => $pola) {
-            if (preg_match($pola, $pesan) === 1) {
-                $masalah[] = $kode;
-            }
-        }
-
-        $info['masalah'] = $masalah === [] ? ['lain'] : $masalah;
-
-        if ($tool !== null) {
-            $info['tool'] = $tool;
-            preg_match_all('#(?<![A-Za-z0-9_])(/[A-Za-z0-9_]{1,64}(?:/[A-Za-z0-9_]{1,64}){0,5})#', $pesan, $semua);
-            $jalur = $semua[1];
-
-            // "missing properties: 'a', 'b'" -> /a, /b.
-            if (preg_match('/missing propert[a-z]*:?\s*((?:[`\'"][A-Za-z0-9_]{1,64}[`\'"][,\s]*){1,10})/i', $pesan, $mm) === 1) {
-                preg_match_all('/[A-Za-z0-9_]{1,64}/', $mm[1], $wajib);
-
-                foreach ($wajib[0] as $w) {
-                    $jalur[] = '/'.$w;
-                }
-            }
-
-            // Segmen pertama = nama properti skema tool; indeks hanya \d{1,2} (deret angka panjang/NIK dibuang).
-            $jalur = JalurSkema::saring($jalur, JalurSkema::namaProperti($skema[$tool]));
-
-            if ($jalur !== []) {
-                $info['jalur'] = $jalur;
-            }
-
-            $argumen = self::argumenGagal($error['failed_generation'] ?? null, $tool);
-
-            if ($argumen !== null) {
-                $info['argumen'] = $argumen;
-            }
-        }
-
-        return $info;
-    }
-
-    /**
-     * Objek argumen dari failed_generation (`{"name": ..., "arguments": {...}|"<json>"}`, boleh dibungkus larik/`tool_calls`)
-     * HANYA untuk tool $tool. Bentuk lain / nama lain = null.
-     *
-     * @return array<string, mixed>|null
-     */
-    private static function argumenGagal(mixed $mentah, string $tool): ?array
-    {
-        if (! is_string($mentah) || $mentah === '' || strlen($mentah) > 16000) {
-            return null;
-        }
-
-        $json = json_decode($mentah, true, 8);
-        $calon = is_array($json) && array_is_list($json) ? ($json[0] ?? null) : $json;
-        $calon = is_array($calon['tool_calls'][0] ?? null) ? $calon['tool_calls'][0] : $calon;
-        $calon = is_array($calon['function'] ?? null) ? $calon['function'] : $calon;
-
-        if (! is_array($calon) || ($calon['name'] ?? null) !== $tool) {
-            return null;
-        }
-
-        $argumen = $calon['arguments'] ?? $calon['parameters'] ?? null;
-        $argumen = is_string($argumen) ? json_decode($argumen, true, 8) : $argumen;
-
-        return is_array($argumen) && ($argumen === [] || ! array_is_list($argumen)) ? $argumen : null;
+        return $info + GalatPemanggilanTool::ringkas($error, $tools);
     }
 
     /**
@@ -562,15 +476,9 @@ class OpenAiCompatibleLlmClient implements LlmClient, SupportsVision
         return is_string($nilai) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $nilai) === 1 ? strtolower($nilai) : null;
     }
 
-    private function parse(Response $response, string $model): LlmResponse
+    /** @return list<ToolCall> */
+    private static function parseToolCalls(array $message): array
     {
-        $json = $response->json();
-        $message = is_array($json) ? ($json['choices'][0]['message'] ?? null) : null;
-
-        if (! is_array($message)) {
-            throw LlmException::invalidResponse();
-        }
-
         $calls = [];
         $seen = [];
 
@@ -579,9 +487,9 @@ class OpenAiCompatibleLlmClient implements LlmClient, SupportsVision
                 break;
             }
 
-            $fn = is_array($call) ? ($call['function'] ?? null) : null;
+            $function = is_array($call) ? ($call['function'] ?? null) : null;
 
-            if (! is_array($fn) || ! is_string($fn['name'] ?? null) || $fn['name'] === ''
+            if (! is_array($function) || ! is_string($function['name'] ?? null) || $function['name'] === ''
                 || (isset($call['type']) && $call['type'] !== 'function')) {
                 continue;
             }
@@ -591,8 +499,20 @@ class OpenAiCompatibleLlmClient implements LlmClient, SupportsVision
                 : 'call_'.bin2hex(random_bytes(6));
             $seen[$id] = true;
 
-            [$arguments, $valid] = self::decodeArguments($fn['arguments'] ?? null);
-            $calls[] = new ToolCall($id, mb_substr($fn['name'], 0, 64), $arguments, $valid);
+            [$arguments, $valid] = self::decodeArguments($function['arguments'] ?? null);
+            $calls[] = new ToolCall($id, mb_substr($function['name'], 0, 64), $arguments, $valid);
+        }
+
+        return $calls;
+    }
+
+    private function parse(Response $response, string $model): LlmResponse
+    {
+        $json = $response->json();
+        $message = is_array($json) ? ($json['choices'][0]['message'] ?? null) : null;
+
+        if (! is_array($message)) {
+            throw LlmException::invalidResponse();
         }
 
         $usage = is_array($json['usage'] ?? null) ? $json['usage'] : [];
@@ -600,7 +520,7 @@ class OpenAiCompatibleLlmClient implements LlmClient, SupportsVision
 
         return new LlmResponse(
             text: self::contentText($message['content'] ?? null),
-            toolCalls: $calls,
+            toolCalls: self::parseToolCalls($message),
             stopReason: is_string($finish) ? mb_substr($finish, 0, 32) : null,
             model: is_string($json['model'] ?? null) ? mb_substr($json['model'], 0, 100) : $model,
             inputTokens: max(0, (int) ($usage['prompt_tokens'] ?? 0)),

@@ -28,12 +28,7 @@ class Pbi02NotifikasiPerjalananTest extends KasusDusk
 
         $this->browse(function (Browser $browser) use ($notifikasi): void {
             $this->masuk($browser);
-            $tautan = '.cards a[href="#/notifikasi-perjalanan/'.$notifikasi->id.'"]';
-            $this->buka($browser, '/notifikasi-perjalanan')
-                ->waitFor($tautan)
-                ->assertSeeIn($tautan, 'Sekolah Uji Perjalanan')
-                ->click($tautan)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/notifikasi-perjalanan', $notifikasi->id, 'Sekolah Uji Perjalanan')
                 ->assertSeeIn('.detail', 'Terkirim')
                 ->assertSeeIn('.detail', '30 menit')
                 ->assertSeeIn('.detail', 'Notifikasi uji untuk PIC sekolah.');

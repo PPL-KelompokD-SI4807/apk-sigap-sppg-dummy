@@ -27,21 +27,11 @@ class Pbi14KeuanganTest extends KasusDusk
 
         $this->browse(function (Browser $browser) use ($pencairan, $pengeluaran): void {
             $this->masuk($browser);
-            $tautanPencairan = '.cards a[href="#/keuangan/pencairan/'.$pencairan->id.'"]';
-            $this->buka($browser, '/keuangan/pencairan')
-                ->waitFor($tautanPencairan)
-                ->assertSeeIn($tautanPencairan, 'Dana Fiktif Dusk')
-                ->click($tautanPencairan)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/keuangan/pencairan', $pencairan->id, 'Dana Fiktif Dusk')
                 ->assertSeeIn('.detail', '1.500.000')
                 ->assertSeeIn('.detail', 'REF-DUSK-014');
 
-            $tautanPengeluaran = '.cards a[href="#/keuangan/pengeluaran/'.$pengeluaran->id.'"]';
-            $this->buka($browser, '/keuangan/pengeluaran')
-                ->waitFor($tautanPengeluaran)
-                ->assertSeeIn($tautanPengeluaran, 'Pembelian bahan uji Dusk')
-                ->click($tautanPengeluaran)
-                ->waitFor('.detail')
+            $this->bukaDetailKartu($browser, '/keuangan/pengeluaran', $pengeluaran->id, 'Pembelian bahan uji Dusk')
                 ->assertSeeIn('.detail', '125.000')
                 ->assertSeeIn('.detail', 'Disetujui');
         });
