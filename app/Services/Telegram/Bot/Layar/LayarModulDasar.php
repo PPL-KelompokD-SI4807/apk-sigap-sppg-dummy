@@ -54,7 +54,7 @@ abstract class LayarModulDasar extends LayarBacaDasar
 
         $teks[] = '<i>Diperbarui '.Carbon::now(FormatLayar::zona())->format('H:i').'</i>';
 
-        return new BotLayar(implode("\n", $teks), ['inline_keyboard' => $this->papanTombol($konteks, $opsi)], true)->terlindungi();
+        return (new BotLayar(implode("\n", $teks), ['inline_keyboard' => $this->papanTombol($konteks, $opsi)], true))->terlindungi();
     }
 
     private function judulTeks(KonteksLayar $konteks, OpsiSusunLayar $opsi): string

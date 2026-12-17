@@ -86,7 +86,7 @@ trait MenyusunLayarAksiTulis
     {
         $aksi = self::aksiToken($token);
 
-        return new BotLayar('Dibatalkan. Tidak ada perubahan data.', ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, (int) $token->sppg_id, 'Kembali')], true)->terlindungi();
+        return (new BotLayar('Dibatalkan. Tidak ada perubahan data.', ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, (int) $token->sppg_id, 'Kembali')], true))->terlindungi();
     }
 
     /** Layar "data sudah berubah" / "di luar jendela" untuk token basi (dari periksa()). */
@@ -107,29 +107,29 @@ trait MenyusunLayarAksiTulis
         $e = $this->e(...);
 
         return match ($h['hasil']) {
-            'dikirim_ulang' => new BotLayar(
+            'dikirim_ulang' => (new BotLayar(
                 "<b>Rekap dikirim ulang</b>\nRekap tanggal ".$e($h['tanggal']).' sedang dikirim ulang ke penerima rekap. Status kirim: Menunggu.',
-                ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, $sppgId, 'Kembali ke Rekap')], true)->terlindungi(),
-            'dimulai' => new BotLayar(
+                ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, $sppgId, 'Kembali ke Rekap')], true))->terlindungi(),
+            'dimulai' => (new BotLayar(
                 "<b>Perjalanan dimulai</b>\nTujuan: ".$e($h['tujuan'])."\nEstimasi tiba: ".$e($h['tiba']).' WIB ('.(int) $h['menit']." menit)\nNotifikasi: "
                 .($h['pic'] ? 'dikirim ke PIC titik layanan.' : 'PIC titik layanan belum terhubung, dialihkan ke Kepala SPPG.'),
-                ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, $sppgId, 'Kembali')], true)->terlindungi(),
-            'diproses' => new BotLayar(
+                ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, $sppgId, 'Kembali')], true))->terlindungi(),
+            'diproses' => (new BotLayar(
                 '<b>Keluhan #'.(int) $h['id']." kini Diproses</b>\nPenyelesaian (selesai/ditolak) beserta catatan tindak lanjut dilakukan di Mini App.",
-                ['inline_keyboard' => [...$this->barisMiniApp('/keluhan/'.(int) $h['id']), ...$this->kaki($user, $chatId, $aksi, $sppgId, 'Kembali ke Keluhan')]], true)->terlindungi(),
+                ['inline_keyboard' => [...$this->barisMiniApp('/keluhan/'.(int) $h['id']), ...$this->kaki($user, $chatId, $aksi, $sppgId, 'Kembali ke Keluhan')]], true))->terlindungi(),
             'konflik_versi' => $this->layarPesan($user, $chatId, $aksi, $sppgId, self::PESAN_BERUBAH),
             'di_luar_jendela' => $this->layarPesan($user, $chatId, $aksi, $sppgId, $this->pesanJendela($aksi)),
             'dibatasi' => $this->layarPesan($user, $chatId, $aksi, $sppgId, $this->pesanJedaRekap()),
             self::SEDANG_DIKIRIM => $this->layarPesan($user, $chatId, $aksi, $sppgId, self::PESAN_SEDANG_DIKIRIM),
             'tidak_ada' => $this->layarPesan($user, $chatId, $aksi, $sppgId, 'Data tidak ditemukan atau sudah tidak berlaku. Tidak ada perubahan yang dilakukan.'),
-            default => new BotLayar('Anda tidak berhak melakukan aksi ini. Tidak ada perubahan yang dilakukan.', null, false)->terlindungi(),
+            default => (new BotLayar('Anda tidak berhak melakukan aksi ini. Tidak ada perubahan yang dilakukan.', null, false))->terlindungi(),
         };
     }
 
     /** Pesan ramah + tombol "Muat ulang" (navigasi `n1` ke layar baca asal; hak dicek ulang saat diklik) + Beranda. */
     private function layarPesan(User $user, int $chatId, ?string $aksi, int $sppgId, string $pesan): BotLayar
     {
-        return new BotLayar($this->e($pesan), ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, $sppgId, 'Muat ulang')], true)->terlindungi();
+        return (new BotLayar($this->e($pesan), ['inline_keyboard' => $this->kaki($user, $chatId, $aksi, $sppgId, 'Muat ulang')], true))->terlindungi();
     }
 
     /** @return list<list<array<string, mixed>>> */

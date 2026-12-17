@@ -272,7 +272,7 @@ class BotAksiTulisService
                 ."\n\nTekan <b>".$this->e(self::LABEL_YA).'</b> untuk melanjutkan atau <b>Batal</b>. Tombol berlaku '
                 .max(1, (int) config('telegram.callback_ttl_menit', 10)).' menit.';
 
-            return new BotLayar($teks, ['inline_keyboard' => $baris], true)->terlindungi();
+            return (new BotLayar($teks, ['inline_keyboard' => $baris], true))->terlindungi();
         });
     }
 
@@ -325,7 +325,7 @@ class BotAksiTulisService
         } catch (Throwable $e) {
             BotGalat::catat($e, 'aksi_tulis');
 
-            return ['hasil' => 'gagal', 'layar' => new BotLayar('Terjadi kesalahan saat memproses aksi. Periksa hasilnya di Mini App sebelum mencoba lagi.', null, false)->terlindungi()];
+            return ['hasil' => 'gagal', 'layar' => (new BotLayar('Terjadi kesalahan saat memproses aksi. Periksa hasilnya di Mini App sebelum mencoba lagi.', null, false))->terlindungi()];
         }
 
         // Hasil sudah final (transaksi selesai, efek mungkin sudah terjadi): galat saat menyusun layar hasil TIDAK boleh
@@ -334,7 +334,7 @@ class BotAksiTulisService
             $layar = $this->layarHasil($user, $chatId, $aksi, $sppgId, $hasil);
         } catch (Throwable $e) {
             BotGalat::catat($e, 'aksi_tulis_layar');
-            $layar = new BotLayar(self::PESAN_SUDAH_DIPROSES, null, false)->terlindungi();
+            $layar = (new BotLayar(self::PESAN_SUDAH_DIPROSES, null, false))->terlindungi();
         }
 
         return ['hasil' => $hasil['hasil'], 'layar' => $layar];

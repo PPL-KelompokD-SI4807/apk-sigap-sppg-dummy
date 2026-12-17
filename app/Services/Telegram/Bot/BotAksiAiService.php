@@ -164,7 +164,7 @@ class BotAksiAiService
             }
         }
 
-        return new BotLayar(implode("\n", $isi), ['inline_keyboard' => $keyboard], true)->terlindungi();
+        return (new BotLayar(implode("\n", $isi), ['inline_keyboard' => $keyboard], true))->terlindungi();
     }
 
     /**
@@ -180,7 +180,7 @@ class BotAksiAiService
         if ($token->jenis === BotAksi::JENIS_AI_BATAL) {
             $this->executor->batalkan($user, $draftId);
 
-            return ['hasil' => 'batal', 'layar' => new BotLayar('Dibatalkan. Tidak ada perubahan data.', null, true)->terlindungi(), 'rahasia' => null];
+            return ['hasil' => 'batal', 'layar' => (new BotLayar('Dibatalkan. Tidak ada perubahan data.', null, true))->terlindungi(), 'rahasia' => null];
         }
 
         if ($token->jenis === BotAksi::JENIS_AI_PILIH) {
@@ -292,7 +292,7 @@ class BotAksiAiService
 
         $keyboard[] = $bawah;
 
-        return new BotLayar(implode("\n", $isi), ['inline_keyboard' => $keyboard], true)->terlindungi();
+        return (new BotLayar(implode("\n", $isi), ['inline_keyboard' => $keyboard], true))->terlindungi();
     }
 
     /**
@@ -339,7 +339,7 @@ class BotAksiAiService
 
         $keyboard[] = [$this->aksi->tombol(self::LABEL_BATAL, $this->aksi->terbit($user, $chatId, BotAksi::JENIS_AI_BATAL, $this->opsi($draft), BotAksiService::grupBaru()))];
 
-        return new BotLayar(implode("\n", $isi), ['inline_keyboard' => $keyboard], true)->terlindungi();
+        return (new BotLayar(implode("\n", $isi), ['inline_keyboard' => $keyboard], true))->terlindungi();
     }
 
     /** @return array{hasil: string, layar: BotLayar, rahasia: null} */
@@ -368,12 +368,12 @@ class BotAksiAiService
 
         return match ($hasil->kode) {
             HasilEksekusi::KONFIRMASI_ULANG => $draft === null ? $this->pesan(self::PESAN_TIDAK_BERLAKU) : $this->layarYakin($user, $chatId, $draft, $ringkasan),
-            HasilEksekusi::SUKSES => new BotLayar(implode("\n", array_filter([
+            HasilEksekusi::SUKSES => (new BotLayar(implode("\n", array_filter([
                 '<b>Berhasil: '.self::e($ringkasan?->judul ?? 'aksi Agen AI').'</b>',
                 $ringkasan?->target === null ? null : 'Target: '.self::e(WriteDraftTool::satuBaris($ringkasan->target, 120)),
                 'Dijalankan atas nama Anda dan tercatat di log audit (sumber Agen AI).',
                 $hasil->rahasia === null ? null : 'Tautan dikirim di pesan terpisah. Bagikan hanya kepada orang yang dituju.',
-            ])), null, true)->terlindungi(),
+            ])), null, true))->terlindungi(),
             HasilEksekusi::BERUBAH => $this->pesan(self::PESAN_BERUBAH),
             HasilEksekusi::DITOLAK => $this->pesan(self::PESAN_DITOLAK),
             HasilEksekusi::TIDAK_ADA => $this->pesan('Data yang dimaksud tidak ditemukan atau sudah dihapus. Tidak ada perubahan data.'),
@@ -406,10 +406,10 @@ class BotAksiAiService
         $grup = BotAksiService::grupBaru();
         $opsi = $this->opsi($draft);
 
-        return new BotLayar(implode("\n", $isi), ['inline_keyboard' => [[
+        return (new BotLayar(implode("\n", $isi), ['inline_keyboard' => [[
             $this->aksi->tombol(self::LABEL_YAKIN, $this->aksi->terbit($user, $chatId, BotAksi::JENIS_AI_YAKIN, $opsi, $grup)),
             $this->aksi->tombol(self::LABEL_BATAL, $this->aksi->terbit($user, $chatId, BotAksi::JENIS_AI_BATAL, $opsi, $grup)),
-        ]]], true)->terlindungi();
+        ]]], true))->terlindungi();
     }
 
     /**
@@ -422,10 +422,10 @@ class BotAksiAiService
             return null;
         }
 
-        return new BotLayar(
+        return (new BotLayar(
             "Tautan undangan SiGAP SPPG (rahasia, sekali pakai, berlaku 72 jam):\n".$hasil->rahasia
             ."\n\nKirim hanya kepada orang yang dituju lewat chat pribadi. Jangan bagikan di grup. Bila bocor, cabut undangan di Mini App.",
-            null, false)->terlindungi();
+            null, false))->terlindungi();
     }
 
     /** @return list<string> */
@@ -464,7 +464,7 @@ class BotAksiAiService
 
     private function pesan(string $teks): BotLayar
     {
-        return new BotLayar(self::e($teks), null, true)->terlindungi();
+        return (new BotLayar(self::e($teks), null, true))->terlindungi();
     }
 
     private static function jam(?\DateTimeInterface $t): string

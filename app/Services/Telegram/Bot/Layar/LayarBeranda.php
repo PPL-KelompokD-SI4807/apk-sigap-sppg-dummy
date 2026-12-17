@@ -113,6 +113,6 @@ final class LayarBeranda extends LayarBacaDasar
             }
         }
 
-        return new BotLayar(implode("\n", $teks), ['inline_keyboard' => $baris], true)->terlindungi();
+        return (new BotLayar(implode("\n", $teks), ['inline_keyboard' => $baris], true))->terlindungi();
     }
 }
