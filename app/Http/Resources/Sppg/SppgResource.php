@@ -14,9 +14,6 @@ class SppgResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        /** @var Sppg $sppg */
-        $sppg = $this->resource;
-
         $user = $request->user();
         // Data keuangan/rekening hanya untuk peran yang boleh membaca modul keuangan (bukan relawan/gudang/ahli gizi).
         $keuangan = Rbac::can($user, 'keuangan', 'R');
@@ -24,35 +21,35 @@ class SppgResource extends JsonResource
         $rekening = $keuangan && ! $user->isInvestor();
 
         return [
-            'id' => $sppg->id,
-            'kode' => $sppg->kode,
-            'id_sppg_bgn' => $sppg->id_sppg_bgn,
-            'nama' => $sppg->nama,
-            'alamat' => $sppg->alamat,
-            'kecamatan' => $sppg->kecamatan,
-            'kab_kota' => $sppg->kab_kota,
-            'provinsi' => $sppg->provinsi,
-            'mitra_yayasan' => $sppg->mitra_yayasan,
-            'telepon' => $sppg->telepon,
-            'kapasitas_porsi_harian' => $sppg->kapasitas_porsi_harian,
-            'status_operasional' => $sppg->status_operasional->value,
-            'created_at' => $sppg->created_at?->toIso8601String(),
-            'updated_at' => $sppg->updated_at?->toIso8601String(),
+            'id' => $this->id,
+            'kode' => $this->kode,
+            'id_sppg_bgn' => $this->id_sppg_bgn,
+            'nama' => $this->nama,
+            'alamat' => $this->alamat,
+            'kecamatan' => $this->kecamatan,
+            'kab_kota' => $this->kab_kota,
+            'provinsi' => $this->provinsi,
+            'mitra_yayasan' => $this->mitra_yayasan,
+            'telepon' => $this->telepon,
+            'kapasitas_porsi_harian' => $this->kapasitas_porsi_harian,
+            'status_operasional' => $this->status_operasional->value,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
         ] + ($keuangan ? [
-            'nama_ketua_yayasan' => $sppg->nama_ketua_yayasan,
+            'nama_ketua_yayasan' => $this->nama_ketua_yayasan,
         ] + ($rekening ? [
-            'no_va' => $sppg->no_va,
-            'saldo_awal' => $sppg->saldo_awal === null ? null : (int) $sppg->saldo_awal,
-            'saldo_awal_tanggal' => $sppg->saldo_awal_tanggal?->toDateString(),
+            'no_va' => $this->no_va,
+            'saldo_awal' => $this->saldo_awal === null ? null : (int) $this->saldo_awal,
+            'saldo_awal_tanggal' => $this->saldo_awal_tanggal?->toDateString(),
         ] : []) + [
-            'pengaturan_anggaran' => $sppg->pengaturanAnggaran(),
+            'pengaturan_anggaran' => $this->pengaturanAnggaran(),
             'pengaturan_anggaran_kustom' => [
-                'acuan_bahan_baku_kecil' => $sppg->acuan_bahan_baku_kecil,
-                'acuan_bahan_baku_lainnya' => $sppg->acuan_bahan_baku_lainnya,
-                'insentif_fasilitas_per_hari' => $sppg->insentif_fasilitas_per_hari,
-                'insentif_fasilitas_maks_hari_minggu' => $sppg->insentif_fasilitas_maks_hari_minggu,
+                'acuan_bahan_baku_kecil' => $this->acuan_bahan_baku_kecil,
+                'acuan_bahan_baku_lainnya' => $this->acuan_bahan_baku_lainnya,
+                'insentif_fasilitas_per_hari' => $this->insentif_fasilitas_per_hari,
+                'insentif_fasilitas_maks_hari_minggu' => $this->insentif_fasilitas_maks_hari_minggu,
             ],
-            'izin' => PetaHak::izin($user, $sppg, ['ubah_saldo_awal' => 'ubahSaldoAwal']),
+            'izin' => PetaHak::izin($user, $this->resource, ['ubah_saldo_awal' => 'ubahSaldoAwal']),
         ] : []);
     }
 }

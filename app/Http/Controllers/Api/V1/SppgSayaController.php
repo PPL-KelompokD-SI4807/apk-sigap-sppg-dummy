@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Controller;
 use App\Models\Scopes\SppgScope;
 use App\Models\Sppg;
 use App\Support\SppgAktif;
@@ -17,7 +18,7 @@ use Illuminate\Http\Request;
  * - Admin: seluruh SPPG (lintas SPPG); header X-SPPG-Id tidak dipakai admin.
  * Hanya kolom identitas ringkas (tanpa telepon/alamat) untuk pemilih SPPG.
  */
-class SppgSayaController extends ApiController
+class SppgSayaController extends Controller
 {
     public function __invoke(Request $request, SppgAktif $sppgAktif): JsonResponse
     {
