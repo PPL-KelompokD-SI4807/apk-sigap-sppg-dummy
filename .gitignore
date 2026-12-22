@@ -26,3 +26,5 @@ database/*.sqlite
 *.age
 *.sql
 *.sql.gz
+
+*.mbox
